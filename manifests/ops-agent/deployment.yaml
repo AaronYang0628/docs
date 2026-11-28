@@ -28,7 +28,7 @@ spec:
         fsGroupChangePolicy: OnRootMismatch
       containers:
         - name: ops-agent
-          image: crpi-wixjy6gci86ms14e.cn-hongkong.personal.cr.aliyuncs.com/ay-dev/ops-agent:0.2.4
+          image: crpi-wixjy6gci86ms14e.cn-hongkong.personal.cr.aliyuncs.com/ay-dev/ops-agent:2.4.2
           imagePullPolicy: IfNotPresent
           args:
             - opencode
@@ -39,7 +39,7 @@ spec:
             - "4000"
             - --print-logs
             - --log-level
-            - INFO
+            - info
           env:
             - name: OPENAI_API_KEY
               valueFrom:
@@ -84,9 +84,7 @@ spec:
               value: 127.0.0.1,localhost,10.0.0.0/8,192.168.0.25,.svc,.cluster.local,sub2api.home.geekcity.tech
             - name: no_proxy
               value: 127.0.0.1,localhost,10.0.0.0/8,192.168.0.25,.svc,.cluster.local,sub2api.home.geekcity.tech
-            - name: OPENCODE_SERVER_USERNAME
-              value: aaron
-            - name: OPENCODE_SERVER_PASSWORD
+            - name: OPENCODE_PASSWORD
               valueFrom:
                 secretKeyRef:
                   name: opencode-basic-auth
@@ -112,7 +110,7 @@ spec:
               command:
                 - /bin/sh
                 - -c
-                - curl -fsS -u "$OPENCODE_SERVER_USERNAME:$OPENCODE_SERVER_PASSWORD" http://127.0.0.1:4000/global/health | grep -q '"healthy":true'
+                - curl -fsS -u "opencode:$OPENCODE_PASSWORD" http://127.0.0.1:4000/api/info | jq -e '.version | split(".")[0] | tonumber >= 2' >/dev/null
             initialDelaySeconds: 5
             periodSeconds: 10
             timeoutSeconds: 3
@@ -122,7 +120,7 @@ spec:
               command:
                 - /bin/sh
                 - -c
-                - curl -fsS -u "$OPENCODE_SERVER_USERNAME:$OPENCODE_SERVER_PASSWORD" http://127.0.0.1:4000/global/health | grep -q '"healthy":true'
+                - curl -fsS -u "opencode:$OPENCODE_PASSWORD" http://127.0.0.1:4000/api/info | jq -e '.version | split(".")[0] | tonumber >= 2' >/dev/null
             initialDelaySeconds: 20
             periodSeconds: 20
             timeoutSeconds: 3

@@ -42,6 +42,7 @@ kubectl -n application rollout restart deployment/ops-agent
 kubectl -n application rollout status deployment/ops-agent --timeout=300s
 ```
 
-Then verify `GET /global/health` reports `healthy: true` and confirm the live
-merged config. A restart is unnecessary for ordinary documentation, manifest,
-or application source changes that OpenCode does not load at startup.
+Then verify authenticated `GET /api/info` returns HTTP 200 with OpenCode 2.x or
+later, and confirm the live merged config. A restart is unnecessary for ordinary
+documentation, manifest, or application source changes that OpenCode does not
+load at startup.

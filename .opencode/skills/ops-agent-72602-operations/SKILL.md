@@ -27,7 +27,7 @@ controlled cluster rollout requirement.
    kubectl -n application rollout status deployment/ops-agent --timeout=300s
    ```
 
-4. Verify `GET /global/health` reports `healthy: true` and confirm the live merged configuration contains the intended skill/agent entries.
+4. Verify authenticated `GET /api/info` returns HTTP 200 with OpenCode 2.x or later and confirm the live merged configuration contains the intended skill/agent entries.
 
 Ordinary documentation, manifests, or application source changes that are not
 loaded at agent startup do not require this rollout.

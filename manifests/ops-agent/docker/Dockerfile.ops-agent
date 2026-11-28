@@ -1,19 +1,19 @@
 FROM m.daocloud.io/docker.io/library/node:20-bookworm-slim AS builder
 
-ARG OPENCODE_VERSION=1.18.16
+ARG OPENCODE_VERSION=2.4.2
 
 RUN unset HTTP_PROXY HTTPS_PROXY http_proxy https_proxy ALL_PROXY && \
     npm config set proxy false && \
     npm config set https-proxy false && \
-    npm install -g "opencode-ai@${OPENCODE_VERSION}" && \
+    npm install -g "@opencode/cli@${OPENCODE_VERSION}" && \
     npm cache clean --force
 
 FROM m.daocloud.io/quay.io/argoproj/argocd:v3.3.8 AS argocd
 
 FROM m.daocloud.io/docker.io/library/node:20-bookworm-slim AS runtime
 
-ARG OPS_AGENT_VERSION=0.2.4
-ARG OPENCODE_VERSION=1.18.16
+ARG OPS_AGENT_VERSION=2.4.2
+ARG OPENCODE_VERSION=2.4.2
 ARG KUBECTL_VERSION=v1.34.6
 
 RUN unset HTTP_PROXY HTTPS_PROXY http_proxy https_proxy ALL_PROXY && \
@@ -35,7 +35,7 @@ RUN unset HTTP_PROXY HTTPS_PROXY http_proxy https_proxy ALL_PROXY && \
     groupmod --new-name opencode node && \
     usermod --login opencode --home /home/opencode --move-home --shell /bin/bash node
 
-COPY --from=builder /usr/local/lib/node_modules/opencode-ai/node_modules/opencode-linux-x64/bin/opencode /usr/local/bin/opencode
+COPY --from=builder /usr/local/lib/node_modules/@opencode/cli/bin/opencode.exe /usr/local/bin/opencode
 COPY --from=argocd /usr/local/bin/argocd /usr/local/bin/argocd
 COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 
@@ -49,7 +49,7 @@ ENV HOME=/home/opencode \
     OPENCODE_DISABLE_AUTOUPDATE=true
 
 # Resolve plugins during the image build so Pod startup does not depend on npm.
-RUN OPENCODE_CONFIG_CONTENT='{"plugin":["opencode-vibeguard@0.1.0","@prevalentware/opencode-goal-plugin@0.1.24"],"share":"disabled"}' \
+RUN OPENCODE_CONFIG_CONTENT='{"plugins":["opencode-vibeguard@0.1.0","@prevalentware/opencode-goal-plugin@0.1.24"],"share":"disabled"}' \
     opencode debug config >/dev/null
 
 LABEL org.opencontainers.image.title="Ops Agent" \
