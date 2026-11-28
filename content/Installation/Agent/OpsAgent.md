@@ -44,6 +44,10 @@ weight = 151
   only `application/sub2api-mcp` key `admin-api-key`, and unsets the local
   variable before exit. The script refuses any other format.
 
+  Basic auth always uses username `opencode`. The fixed password is injected
+  into the Pod as `OPENCODE_PASSWORD` from Secret `opencode-basic-auth` key
+  `password`; readiness and health checks use authenticated `GET /api/info`.
+
   <p> <b>3.sync by ArgoCD</b> </p>
 
   {{% notice style="transparent" %}}
@@ -88,47 +92,55 @@ weight = 151
   kubectl -n application get certificate ops.agent.72602.space-tls
 
   kubectl -n application exec deployment/ops-agent -c ops-agent -- \
-    opencode debug agent hugo-doc-maintainer
+    opencode debug agents
 
-  kubectl -n application exec deployment/ops-agent -c ops-agent -- sh -c \
-    'curl -fsS -u "$OPENCODE_SERVER_USERNAME:$OPENCODE_SERVER_PASSWORD" \
-    http://127.0.0.1:4000/global/health'
+  kubectl -n application exec deployment/ops-agent -c ops-agent -- sh -ceu '
+  set +x
+  auth_curl() {
+    {
+      printf "user = \"opencode:%s\"\n" "$OPENCODE_PASSWORD"
+      printf "url = \"http://127.0.0.1:4000/%s\"\n" "$1"
+    } | curl --config - --silent --show-error --fail
+  }
 
-  kubectl -n application exec deployment/ops-agent -c ops-agent -- sh -c \
-    'curl -fsS -u "$OPENCODE_SERVER_USERNAME:$OPENCODE_SERVER_PASSWORD" \
-    http://127.0.0.1:4000/mcp | jq -e ". == {\"sub2api-admin\": {\"status\": \"connected\"}}"'
+  auth_curl api/info | jq -e ".version == \"2.4.2\"" >/dev/null
+  printf "OpenCode API is ready (2.4.2)\n"
 
-  kubectl -n application exec deployment/ops-agent -c ops-agent -- sh -c \
-    'CFG=$(curl -fsS -u "$OPENCODE_SERVER_USERNAME:$OPENCODE_SERVER_PASSWORD" \
-    http://127.0.0.1:4000/config); echo "$CFG" | \
-    jq -e ".mcp[\"sub2api-admin\"].environment[\"SUB2API_BASE_URL\"] == \
-    \"http://sub2api.application.svc.cluster.local:8080\"" && \
-    ! echo "$CFG" | grep -Eq "SUB2API_ADMIN_API_KEY|admin-api-key|x-api-key"'
+  auth_curl api/mcp | jq -e \
+    ".data[] | select(.name == \"sub2api-admin\") | .status.status == \"connected\"" >/dev/null
+
+  CFG=$(auth_curl api/config)
+  printf "%s" "$CFG" | jq -e \
+    ".[] | select(.path == \"/workspace/.opencode/opencode.json\") | \
+    .info.mcp.servers[\"sub2api-admin\"].environment.SUB2API_BASE_URL == \
+    \"http://sub2api.application.svc.cluster.local:8080\"" >/dev/null
+  ! printf "%s" "$CFG" | grep -Eq \
+    "SUB2API_ADMIN_API_KEY|admin-api-key|x-api-key"
+
+  auth_curl api/provider | jq -e \
+    ".data | map(.id) | index(\"openai\") != null and index(\"glm\") != null" >/dev/null
+  auth_curl api/model | jq -e \
+    ".data | map(.id) | index(\"gpt-6-luna\") != null and index(\"glm-5.3\") != null" >/dev/null
+  printf "Providers openai/glm and models gpt-6-luna/glm-5.3 are available\n"
+  '
 
   kubectl -n application exec deployment/ops-agent -c ops-agent -- \
     opencode mcp list
 
-  kubectl -n application exec deployment/ops-agent -c ops-agent -- sh -c \
-    'curl -fsS -u "$OPENCODE_SERVER_USERNAME:$OPENCODE_SERVER_PASSWORD" \
-    http://127.0.0.1:4000/provider | \
-    jq "{connected,ollama:(.all[]|select(.id==\"ollama\")|.models|keys)}"'
-
-  PASSWORD="$(kubectl -n application get secret opencode-basic-auth \
-    -o jsonpath='{.data.password}' | base64 -d)"
-
-  curl -sS -o /dev/null -w '%{http_code}\n' \
-    -u "aaron:$PASSWORD" https://ops.agent.72602.space/
+  curl -sS -o /dev/null -w 'anonymous /api/info: HTTP %{http_code}\n' \
+    https://ops.agent.72602.space/api/info
   ```
   {{% /notice %}}
 
   Expected result: the Pod is Ready, the certificate is `True`, anonymous
-  access returns `401`, authenticated access returns `200`, `global/health`
-  reports `healthy: true`, `/mcp` returns exactly
-  `{"sub2api-admin":{"status":"connected"}}`, the merged OpenCode config
-  carries `SUB2API_BASE_URL=http://sub2api.application.svc.cluster.local:8080`
-  without the admin key, `opencode mcp list` reports `sub2api-admin`
-  connected, and the connected Ollama provider lists `gemma4:31b`,
-  and `gpt-oss:120b`. The live authenticated version read
+  `/api/info` returns `401`, and authenticated `GET /api/info` returns HTTP
+  `200` with version `2.4.2`. `GET /api/mcp` includes
+  `{"name":"sub2api-admin","status":{"status":"connected"}}`, and `GET
+  /api/config` root array contains the cluster-local `SUB2API_BASE_URL` in
+  the `/workspace/.opencode/opencode.json` entry without the admin key.
+  `/api/provider` returns provider IDs `openai` and `glm`; `/api/model` includes
+  `gpt-6-luna` and `glm-5.3`. `opencode mcp list` reports `sub2api-admin:
+  connected`. The live authenticated version read
   through `72602-k3s-maintainer` using `sub2api-admin_read` against
   `/api/v1/admin/system/version` returns `0.1.168`.
   {{% /tab %}}
@@ -285,10 +297,13 @@ restart cycles. Rotate in this exact order without intermediate pauses:
    kubectl -n application rollout restart deployment/ops-agent
    kubectl -n application rollout status deployment/ops-agent --timeout=300s
    ```
-3. Verify `global/health` reports `healthy: true`, `/mcp` reports exactly
-   `{"sub2api-admin":{"status":"connected"}}`, and the merged OpenCode
-   config carries the cluster-local `SUB2API_BASE_URL` without the admin
-   key.
+3. Verify authenticated `GET /api/info` returns HTTP `200` and version
+   `2.4.2`, `GET /api/mcp` reports `sub2api-admin` with
+   `status.status=connected`, and `GET /api/config` carries the cluster-local
+   `SUB2API_BASE_URL` in `/workspace/.opencode/opencode.json` without the
+   admin key. Basic auth uses username `opencode` and the password from
+   `OPENCODE_PASSWORD`, sourced from Secret `opencode-basic-auth` key
+   `password`.
 4. Through `72602-k3s-maintainer`, run `sub2api-admin_read` against
    `/api/v1/admin/system/version`; the live application must respond
    `0.1.168`.

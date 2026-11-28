@@ -394,19 +394,20 @@ Inspect logs only after applying a credential and connection-string redactor.
 Treat any unrecognized output format as unsafe and stop before printing it.
 Verify that restart counts remain unchanged during an observation window.
 
-Use the credential already injected into the Ops Agent Pod to verify health
-without reading it into terminal output or a command argument:
+Use the password already injected into the Ops Agent Pod to verify the v2
+readiness endpoint without printing the credential. Basic auth always uses
+username `opencode`; `OPENCODE_PASSWORD` comes from Secret
+`opencode-basic-auth` key `password`:
 
 ```bash
 kubectl -n application exec deployment/ops-agent -c ops-agent -- sh -ceu '
 set +x
 {
-  printf "user = \"%s:%s\"\n" \
-    "$OPENCODE_SERVER_USERNAME" "$OPENCODE_SERVER_PASSWORD"
-  printf "url = \"http://127.0.0.1:4000/global/health\"\n"
+  printf "user = \"opencode:%s\"\n" "$OPENCODE_PASSWORD"
+  printf "url = \"http://127.0.0.1:4000/api/info\"\n"
 } | curl --silent --show-error --fail --config - | \
-  jq -e ".healthy == true" >/dev/null
-printf "ops-agent health is healthy\n"
+  jq -e ".version == \"2.4.2\"" >/dev/null
+printf "ops-agent /api/info is ready (2.4.2)\n"
 '
 ```
 

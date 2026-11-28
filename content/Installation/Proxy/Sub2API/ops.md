@@ -477,10 +477,13 @@ restart cycles. Rotate in this exact order without intermediate pauses:
    kubectl -n application rollout restart deployment/ops-agent
    kubectl -n application rollout status deployment/ops-agent --timeout=300s
    ```
-3. Verify `global/health` reports `healthy: true`, `/mcp` reports exactly
-   `{"sub2api-admin":{"status":"connected"}}`, and the merged OpenCode
-   config carries the cluster-local `SUB2API_BASE_URL` without the new
-   key.
+3. Verify authenticated `GET /api/info` returns HTTP `200` and version
+   `2.4.2`; `GET /api/mcp` reports `sub2api-admin` with
+   `status.status=connected`; and `GET /api/config` carries the cluster-local
+   `SUB2API_BASE_URL` in the `/workspace/.opencode/opencode.json` entry
+   without the new key. Basic auth always uses username `opencode`; its fixed
+   password is injected as `OPENCODE_PASSWORD` from Secret
+   `opencode-basic-auth` key `password`.
 4. Through `72602-k3s-maintainer`, run `sub2api-admin_read` against
    `/api/v1/admin/system/version`; the live application must respond
     `0.1.176`.
