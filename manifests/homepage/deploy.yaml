@@ -18,7 +18,7 @@ spec:
         app.kubernetes.io/name: homepage
       annotations:
         configmap.reloader.stakater.com/reload: "homepage"
-        checksum/homepage-config: "0fad700097ae9fcd31e4f114e1f75f0697185de4830b2a4f1d4bbc9e674f64c6"
+        checksum/homepage-config: "118dbf965feed787d5819b6a7b98e8b6dc76eaba757612f788129755fc9096fd"
     spec:
       serviceAccountName: homepage
       automountServiceAccountToken: true

@@ -67,6 +67,11 @@
         namespace: application
         app: sub2api
         showStats: true
+    - Sub2API Helper:
+        icon: mdi-tools
+        href: https://token.72602.space/_helper/setup
+        description: Sub2API Helper health
+        siteMonitor: https://token.72602.space/_helper/healthz
     - Mailu:
         icon: https://raw.githubusercontent.com/Mailu/Mailu/master/docs/assets/logomark.png
         href: https://mail.72602.space
