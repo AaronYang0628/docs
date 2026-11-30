@@ -369,6 +369,85 @@ curl -fsS https://token.72602.space/v1/chat/completions \
 unset SUB2API_API_TOKEN MODEL_ID
 ```
 
+### Sub2API Helper
+
+#### Preflight and configuration
+
+The Helper is managed through the `argocd/ops-docs` Git parent. The existing
+`sub2api` child remains OCI chart `0.1.31`; there is no standalone Helm release.
+The pre-change Argo history ID was `44`, and the pre-change Git revision was
+`7bd71cf2599f47e68d1fbef15b9bc231d28386c2`.
+
+The Helper runtime image is pinned to
+`ghcr.io/aaronyang0628/sub2api-helper:sha-519d705ad39852288d7ff43447244235cab900ed`.
+An anonymous pull verified index digest
+`sha256:1ba0c5054a36f833d357e69ccf64993ccbb14961c81e1eceb4d3b10f09959657`.
+Git commit `e28622a` adds its Service and single-replica `Recreate` Deployment to
+`manifests/sub2api-argocd.yaml` `extraDeploy`; it disables the native UI and
+legacy mode. It does not change the 12 existing rendered objects. The Helper
+uses upstream `http://sub2api.application.svc.cluster.local:8080` and an
+independent `application/sub2api-helper-data` 1Gi `RWO` PVC on `local-path`.
+Keep operator credentials and rules in their designated runtime configuration.
+
+Git commit `f938da3` adds the separate Git-owned
+`manifests/sub2api-helper-ingress.yaml`, included by
+the root kustomization. It routes only the `/_helper` prefix on
+`token.72602.space`; existing host routes remain separate and Helper ingress
+access logging is disabled. Setup is at
+`https://token.72602.space/_helper/setup`; health is
+`https://token.72602.space/_helper/healthz`.
+
+#### Verified rollout and isolation: 2026-11-30
+
+The chart remained `0.1.31`. The Helper data PVC was Bound at `1Gi` on
+`local-path`. The public health endpoint returned
+`{"status":"ok","version":"0.2.24"}`; the setup connection page and its
+JavaScript and CSS assets returned HTTP 200. An authenticated model stream was
+not exercised.
+
+For the GitOps isolation change `d3d32ca`, the Helper Deployment was set from
+one replica to zero. The Helper had zero Pods and no Service endpoints; public
+setup returned HTTP 503. Existing `/` and `/login` pages returned HTTP 200,
+and unauthenticated `/v1/models` returned HTTP 401. The root page SHA-256
+matched preflight `96219d9615b5c9965a2a0169fe36591e18b7f8a418f89263ccae4a8d9997ec64`
+after normalizing its dynamic CSP nonce. The original Sub2API Deployment
+generation remained `34` and its Pod was unchanged. Git commit `8f080f9`
+restored the Helper to one replica. The new Pod was 1/1 Ready with zero
+restarts, and both internal and public health checks returned HTTP 200.
+
+Review the manifest diff and rendered object set before publishing. Keep the
+Helper Deployment and Service additions confined to `extraDeploy`, and keep
+the Helper Ingress in its separate manifest. Reconcile the Git parent before
+the child:
+
+```bash
+git -C /home/aaron/Ops/docs diff --check
+git -C /home/aaron/Ops/docs diff -- manifests/sub2api-argocd.yaml \
+  manifests/sub2api-helper-ingress.yaml manifests/kustomization.yaml
+
+argocd app get ops-docs --hard-refresh
+argocd app sync ops-docs --revision main
+argocd app wait ops-docs --sync --health --timeout 300
+argocd app get sub2api --hard-refresh
+argocd app sync sub2api
+argocd app wait sub2api --sync --health --timeout 600
+```
+
+For an isolation check, change only the Helper Deployment replica count to `0`
+in Git, publish and reconcile the parent and child, then verify the existing
+`GET /` and `/login` pages still load and unauthenticated `GET /v1/models`
+returns `401`. Confirm the Helper setup endpoint is unavailable, then restore
+the replica count through a Git change and reconcile again. The root page uses
+a dynamic CSP nonce; normalize the nonce in its HTML before comparing hashes.
+
+#### GitOps rollback
+
+Remove the Helper Ingress first by reverting its Git change and reconciling
+`ops-docs`. Then remove only the Helper Service and Deployment entries from
+`extraDeploy` in a separate Git revert and reconcile the parent and child. Keep
+`application/sub2api-helper-data`: the PVC is independent and must be preserved
+during rollback. Do not use a standalone Helm release or delete the PVC.
+
 ### Admin MCP
 
 The Ops Agent Pod runs a local MCP server `sub2api-admin` against the
