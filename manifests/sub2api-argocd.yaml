@@ -41,6 +41,93 @@ spec:
     targetRevision: 0.1.31
     helm:
       values: |
+        extraDeploy:
+          - apiVersion: v1
+            kind: Service
+            metadata:
+              name: sub2api-helper
+            spec:
+              selector:
+                app: sub2api-helper
+              ports:
+                - name: http
+                  port: 8080
+                  targetPort: http
+          - apiVersion: apps/v1
+            kind: Deployment
+            metadata:
+              name: sub2api-helper
+            spec:
+              replicas: 1
+              strategy:
+                type: Recreate
+              selector:
+                matchLabels:
+                  app: sub2api-helper
+              template:
+                metadata:
+                  labels:
+                    app: sub2api-helper
+                spec:
+                  automountServiceAccountToken: false
+                  securityContext:
+                    runAsUser: 10001
+                    runAsGroup: 10001
+                    fsGroup: 10001
+                    fsGroupChangePolicy: OnRootMismatch
+                    seccompProfile:
+                      type: RuntimeDefault
+                  containers:
+                    - name: helper
+                      image: ghcr.io/aaronyang0628/sub2api-helper:sha-519d705ad39852288d7ff43447244235cab900ed
+                      ports:
+                        - name: http
+                          containerPort: 8080
+                      env:
+                        - name: SUB2API_URL
+                          value: http://sub2api.application.svc.cluster.local:8080
+                        - name: SUB2API_PUBLIC_URL
+                          value: https://token.72602.space
+                        - name: HELPER_PUBLIC_URL
+                          value: https://token.72602.space
+                        - name: HELPER_NATIVE_UI
+                          value: "false"
+                        - name: HELPER_LEGACY_ROUTES
+                          value: "false"
+                        - name: TZ
+                          value: Asia/Shanghai
+                      resources:
+                        requests:
+                          cpu: 50m
+                          memory: 96Mi
+                        limits:
+                          cpu: 500m
+                          memory: 384Mi
+                      readinessProbe:
+                        httpGet:
+                          path: /_helper/healthz
+                          port: http
+                        periodSeconds: 10
+                        timeoutSeconds: 1
+                      livenessProbe:
+                        httpGet:
+                          path: /_helper/healthz
+                          port: http
+                        initialDelaySeconds: 10
+                        periodSeconds: 10
+                        timeoutSeconds: 1
+                      securityContext:
+                        runAsNonRoot: true
+                        allowPrivilegeEscalation: false
+                        capabilities:
+                          drop: [ALL]
+                      volumeMounts:
+                        - name: data
+                          mountPath: /data
+                  volumes:
+                    - name: data
+                      persistentVolumeClaim:
+                        claimName: sub2api-helper-data
         updateStrategy:
           type: RollingUpdate
           rollingUpdate:
