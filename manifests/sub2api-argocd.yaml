@@ -58,7 +58,7 @@ spec:
             metadata:
               name: sub2api-helper
             spec:
-              replicas: 1
+              replicas: 0
               strategy:
                 type: Recreate
               selector:
