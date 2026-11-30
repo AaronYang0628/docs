@@ -26,4 +26,5 @@ resources:
   - sub2api-argocd.yaml
   - sub2api-priorityclass.yaml
   - sub2api-token-ingress.yaml
+  - sub2api-helper-ingress.yaml
   - svc.yaml
