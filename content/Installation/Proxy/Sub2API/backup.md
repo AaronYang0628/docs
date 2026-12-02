@@ -7,8 +7,8 @@ description = "Sub2API pre-upgrade backup and recovery runbook"
 
 - Database: PostgreSQL (`database/postgresql-0`), DB/user `sub2api`
 - Git source: `manifests/sub2api-argocd.yaml`, owned by `argocd/ops-docs`
-- Current release: OCI chart `0.1.31`, application `0.2.26`
-- Application image: `ghcr.io/wei-shaw/sub2api@sha256:4499efd416ae3b6345c71fbd85886473395baa2c6396cbd8af8705b6bb476a26`
+- Current release: OCI chart `0.1.32`, application `0.2.27`
+- Application image: `ghcr.io/wei-shaw/sub2api@sha256:c32fdbf401c265a626a8131cd1db08202dfc30785e05891896ac4f798441148d`
 - Runtime data: `application/sub2api-data`, `10Gi`, `local-path`, `RWO`
 - Redis data: `8Gi`, `local-path`, `RWO`; AOF is enabled
 - Runtime Secrets: `application/sub2api-auth`,
@@ -633,6 +633,49 @@ sha256sum -c "$BACKUP_DIR/SHA256SUMS"
   `360efa3b7725606c09f93db6751201d3691e7b17`. Migrations are forward-only, so
   database recovery requires restoring into an isolated database followed by a
   deliberate configuration switch.
+
+### Verified upgrade: 2026-12-02 (chart 0.1.32 / application 0.2.27)
+
+- Backup directory: `/home/aaron/Ops/backups/sub2api/upgrade-20261202T134734Z`
+  (outside the repository; directory mode `700`). It contains exactly the two
+  data artifacts plus non-secret validation and metadata files; data files are
+  mode `600`. `sub2api.dump` is 95,608,971 bytes (SHA-256
+  `cea1997933fab4fda551580bae8fa5e6ab5abfc1dca3feb140f3868dea539a8c`), and
+  `sub2api-data.tgz` is 5,110,463 bytes (SHA-256
+  `8ea1c2ca57b696837b24b63b1f82ef0fc700161ad44c3005a0d11e4afcc0f5af`).
+  `SHA256SUMS` passed for all six entries; `pg_restore --list` returned 1,244
+  entries and the tar listing returned 10 entries.
+- Upstream stable `v0.2.27` was released at `2026-12-02T08:35:24Z`. Mirror
+  PR #23 merged as `998d9847c73e436522a9007b315cae5d3604d8e6`; check runs
+  `46893532966` and `46893533355`, publish run `46893738392`, and Pages run
+  `46893737540` passed. Anonymous OCI pull digest was
+  `sha256:3ec525e5a654460617c069a86c0e9922aab40fff028769b195e7fa685c629eda`;
+  OCI and Pages download SHA-256 both matched
+  `bc16efcd7026300d8024284cae9457f74bb389c53534d3fafff76b8e84005916`. The
+  index and catalog show chart `0.1.32` / app `0.2.27`. GitOps commit
+  `d9ba7e6e517ce45df0836097c86b7bee146d82ef` changed only `targetRevision`
+  from `0.1.31` to `0.1.32`.
+- Parent and child Applications were `Synced/Healthy`, operation `Succeeded`;
+  the child operation finished at `13:54:59Z`. Parent was at the GitOps commit
+  in the verified check, operation finished at `13:56:42Z`. Deployment was
+  1/1; Pod `sub2api-6f9bbcc8f-zhqld` was Ready with 0 restarts and its runtime
+  image digest matched the pinned Linux amd64 image
+  `ghcr.io/wei-shaw/sub2api@sha256:c32fdbf401c265a626a8131cd1db08202dfc30785e05891896ac4f798441148d`.
+  The ready Service endpoint was `10.42.0.77:8080`; internal `/health`
+  returned `{"status":"ok"}`. Redis was 1/1 at `10.42.0.16:6379`; main and
+  Helper data PVCs remained Bound with the same UIDs. Public settings reported
+  `0.2.27` and Google OAuth enabled. Seventy public `/health` samples from
+  `13:54:21Z` through `13:57:49Z` returned HTTP 200 with `ok`.
+- The Helper remained on image
+  `ghcr.io/aaronyang0628/sub2api-helper:sha-28f51505785ff19421490857c3d7ae04a1eef319`,
+  latest Helper release on GitOps `884fc5e`. It retained Pod UID
+  `e8709156-d107-4890-abfa-029af20159c1` and runtime digest
+  `sha256:bb592bd096b85987bc68c5c6a654b39ec03f205099f8e7ec1badb293b2dc4ee8`.
+- No specific migration is asserted and no rollback was required. Deployment
+  rollback is a new Git revert of
+  `d9ba7e6e517ce45df0836097c86b7bee146d82ef` to chart `0.1.31`; database
+  recovery requires an isolated restore followed by a deliberate configuration
+  switch.
 
 ### Restore PostgreSQL Safely
 

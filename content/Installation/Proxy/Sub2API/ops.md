@@ -22,8 +22,8 @@ kubectl -n application get pods,svc,ingress,pvc
 kubectl -n application get certificate,certificaterequest,order,challenge
 ```
 
-The expected values are OCI chart `0.1.31`, application `0.2.26`, image
-`ghcr.io/wei-shaw/sub2api@sha256:4499efd416ae3b6345c71fbd85886473395baa2c6396cbd8af8705b6bb476a26`
+The expected values are OCI chart `0.1.32`, application `0.2.27`, image
+`ghcr.io/wei-shaw/sub2api@sha256:c32fdbf401c265a626a8131cd1db08202dfc30785e05891896ac4f798441148d`
 (Linux amd64),
 namespace `application`, and host
 `token.72602.space`. The application PVC is `10Gi`; the Redis PVC is `8Gi`
@@ -50,6 +50,32 @@ Do not apply `manifests/sub2api-argocd.yaml` directly as a second ownership
 path.
 
 ### Rolling Upgrade
+
+#### Verified upgrade: 2026-12-02
+
+Upstream stable `v0.2.27` was released at `2026-12-02T08:35:24Z`. Mirror PR #23
+merged as `998d9847c73e436522a9007b315cae5d3604d8e6`; check runs `46893532966`
+and `46893533355`, publish run `46893738392`, and Pages run `46893737540`
+passed. Anonymous OCI pull digest was
+`sha256:3ec525e5a654460617c069a86c0e9922aab40fff028769b195e7fa685c629eda`;
+the OCI package and Pages download both had SHA-256
+`bc16efcd7026300d8024284cae9457f74bb389c53534d3fafff76b8e84005916`. The
+index and catalog show chart `0.1.32` / app `0.2.27`. GitOps commit
+`d9ba7e6e517ce45df0836097c86b7bee146d82ef` changed only `targetRevision`
+from `0.1.31` to `0.1.32`.
+
+The backup and runtime verification are recorded in
+[Backup & Restore](../backup/). Parent and child Applications were
+`Synced/Healthy`, operation `Succeeded`; Deployment was 1/1 and Pod
+`sub2api-6f9bbcc8f-zhqld` was Ready with 0 restarts and the expected image
+digest. The Service endpoint `10.42.0.77:8080` returned `{"status":"ok"}`;
+Redis was 1/1 at `10.42.0.16:6379`, and both data PVCs remained Bound with
+their existing UIDs. Public settings reported `0.2.27` with Google OAuth
+enabled. Seventy public `/health` samples from `13:54:21Z` through `13:57:49Z`
+all returned HTTP 200 with `ok`. The Helper retained its existing Pod UID and
+runtime digest. Deployment rollback is a new Git revert of
+`d9ba7e6e517ce45df0836097c86b7bee146d82ef` to chart `0.1.31`; database
+recovery requires an isolated restore and deliberate configuration switch.
 
 <p> <b>1.back up</b> PostgreSQL before changing chart or image values </p>
 
@@ -368,17 +394,18 @@ curl -fsS https://token.72602.space/v1/chat/completions \
   --json "{\"model\":\"${MODEL_ID}\",\"messages\":[{\"role\":\"user\",\"content\":\"Reply with OK.\"}],\"max_tokens\":8}"
 unset SUB2API_API_TOKEN MODEL_ID
 ```
-
 ### Sub2API Helper
 
-#### Preflight and configuration
+#### Historical preflight and configuration
 
-The Helper is managed through the `argocd/ops-docs` Git parent. The existing
-`sub2api` child remains OCI chart `0.1.31`; there is no standalone Helm release.
+This preflight records the initial Helper rollout and its then-current Sub2API
+chart. It is historical; consult [Current Release](#current-release) for the
+current chart and application image. The Helper remains managed through the
+`argocd/ops-docs` Git parent; there is no standalone Helm release.
 The pre-change Argo history ID was `44`, and the pre-change Git revision was
 `7bd71cf2599f47e68d1fbef15b9bc231d28386c2`.
 
-The Helper runtime image is pinned to
+The initial Helper rollout used image
 `ghcr.io/aaronyang0628/sub2api-helper:sha-519d705ad39852288d7ff43447244235cab900ed`.
 An anonymous pull verified index digest
 `sha256:1ba0c5054a36f833d357e69ccf64993ccbb14961c81e1eceb4d3b10f09959657`.
@@ -388,6 +415,12 @@ legacy mode. It does not change the 12 existing rendered objects. The Helper
 uses upstream `http://sub2api.application.svc.cluster.local:8080` and an
 independent `application/sub2api-helper-data` 1Gi `RWO` PVC on `local-path`.
 Keep operator credentials and rules in their designated runtime configuration.
+
+The current Helper release is GitOps `884fc5e`, using image
+`ghcr.io/aaronyang0628/sub2api-helper:sha-28f51505785ff19421490857c3d7ae04a1eef319`.
+At the 2026-12-02 Sub2API upgrade it remained on Pod UID
+`e8709156-d107-4890-abfa-029af20159c1` with runtime digest
+`sha256:bb592bd096b85987bc68c5c6a654b39ec03f205099f8e7ec1badb293b2dc4ee8`.
 
 Git commit `f938da3` adds the separate Git-owned
 `manifests/sub2api-helper-ingress.yaml`, included by
