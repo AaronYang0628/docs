@@ -79,7 +79,7 @@ spec:
                       type: RuntimeDefault
                   containers:
                     - name: helper
-                      image: ghcr.io/aaronyang0628/sub2api-helper:sha-13bac613b575fcb4c19bd91dbfeadb0ad6683117
+                      image: ghcr.io/aaronyang0628/sub2api-helper:v0.2.27@sha256:057bc5b11a7f749ddf3931ebef18d161c08cbf2f7959a9ddf9e8f1cb3d0455d3
                       ports:
                         - name: http
                           containerPort: 8080
