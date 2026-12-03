@@ -423,10 +423,10 @@ It remained on Pod UID
 `sha256:bb592bd096b85987bc68c5c6a654b39ec03f205099f8e7ec1badb293b2dc4ee8`.
 
 The current Helper image is
-`ghcr.io/aaronyang0628/sub2api-helper:sha-13bac613b575fcb4c19bd91dbfeadb0ad6683117`
-(GitOps commit `99149fd4ebda052b712ebda3768486dafde9e3ac`).
+`ghcr.io/aaronyang0628/sub2api-helper:v0.2.27@sha256:057bc5b11a7f749ddf3931ebef18d161c08cbf2f7959a9ddf9e8f1cb3d0455d3`
+(GitOps commit `131f702abe18df24f4eb2f9c98c7b9427e63d7f0`).
 
-#### Verified Helper deployment: 2026-12-03
+#### Historical Helper deployment: 2026-12-03 02:05Z
 
 GitOps commit `99149fd4ebda052b712ebda3768486dafde9e3ac` changed only the
 Helper Deployment image to
@@ -456,6 +456,36 @@ preserve the new data, restore a copy of the verified pre-upgrade data, and
 pair that copy with the old image. Never start the old image against migrated
 data. Revert the Helper GitOps commit only as part of this matched image and
 data recovery path.
+
+#### Verified Helper deployment: 2026-12-03 11:28Z
+
+Official Helper `v0.2.27` was released at `11:02:54Z` from source
+`99d9d0eedc5e1796c7e54116c9fe4fc7b52aab6e`; CI `47090959550` and publish
+`47091719626` succeeded. GitOps commit
+`131f702abe18df24f4eb2f9c98c7b9427e63d7f0`, pushed at `11:28:31Z`, changed
+only the Helper image to
+`ghcr.io/aaronyang0628/sub2api-helper:v0.2.27@sha256:057bc5b11a7f749ddf3931ebef18d161c08cbf2f7959a9ddf9e8f1cb3d0455d3`.
+The integrity-checked pre-upgrade SQLite snapshot and matching key archive is
+`/home/aaron/Ops/backups/sub2api-helper/preupgrade-20261203T112650Z.tar`
+(mode `600`, 2,478,080 bytes; SHA-256
+`9fba98fb21bb6625853b46bbc097ac4a410fe8815fa302352a96e57bd7863390`).
+
+Both ArgoCD Applications were `Synced/Healthy` with child chart `0.1.32`.
+Helper Pod `sub2api-helper-78fb6b484c-krxws` was Ready 1/1 with 0 restarts;
+the original PVC remained Bound and endpoint `10.42.0.82:8080` was ready.
+Internal and public health reported `ok`, version `0.2.27`; setup and
+`bill-import.js` returned HTTP 200 and the asset checksum matched official
+source. The cashbook has three new currency columns and `pricing_cost_ids`.
+During `Recreate`, public probes returned one 502 and four 503 responses
+between `11:30:36Z` and `11:30:48Z`; health returned 200 at `11:30:51Z`.
+Main Sub2API remained on Pod UID
+`ff3066c2-34e1-439b-9b9e-5b028212caa3`; all 62 post-push health samples
+returned 200.
+
+For rollback, preserve the new Helper data and pair the old image only with a
+copy of the matching pre-upgrade data archive above. Never start the old image
+against migrated data; revert the Helper GitOps commit only as part of that
+matched recovery.
 
 Git commit `f938da3` adds the separate Git-owned
 `manifests/sub2api-helper-ingress.yaml`, included by
