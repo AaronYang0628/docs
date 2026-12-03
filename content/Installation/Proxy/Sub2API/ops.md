@@ -416,11 +416,46 @@ uses upstream `http://sub2api.application.svc.cluster.local:8080` and an
 independent `application/sub2api-helper-data` 1Gi `RWO` PVC on `local-path`.
 Keep operator credentials and rules in their designated runtime configuration.
 
-The current Helper release is GitOps `884fc5e`, using image
+At the 2026-12-02 Sub2API upgrade, the Helper was on GitOps `884fc5e`, using image
 `ghcr.io/aaronyang0628/sub2api-helper:sha-28f51505785ff19421490857c3d7ae04a1eef319`.
-At the 2026-12-02 Sub2API upgrade it remained on Pod UID
+It remained on Pod UID
 `e8709156-d107-4890-abfa-029af20159c1` with runtime digest
 `sha256:bb592bd096b85987bc68c5c6a654b39ec03f205099f8e7ec1badb293b2dc4ee8`.
+
+The current Helper image is
+`ghcr.io/aaronyang0628/sub2api-helper:sha-13bac613b575fcb4c19bd91dbfeadb0ad6683117`
+(GitOps commit `99149fd4ebda052b712ebda3768486dafde9e3ac`).
+
+#### Verified Helper deployment: 2026-12-03
+
+GitOps commit `99149fd4ebda052b712ebda3768486dafde9e3ac` changed only the
+Helper Deployment image to
+`ghcr.io/aaronyang0628/sub2api-helper:sha-13bac613b575fcb4c19bd91dbfeadb0ad6683117`.
+CI run `47005378333` passed; the verified OCI runtime index digest is
+`sha256:b480e7f55857cf753c7bd803c5b3f89dbd71692dfea69f95ffd4ab6762344177`.
+Before deployment, the protected backup
+`/home/aaron/Ops/backups/sub2api-helper/preupgrade-20261203T020048Z/helper-data.tar`
+(mode `600`) was verified; its SHA-256 is
+`db4139748f4ba91d072b82ac61e55bb28f993c2380385795931f0dc8333f855e`.
+SQLite integrity, `SHA256SUMS`, and startup of the old image against a copy of
+the backup all passed.
+
+Both ArgoCD Applications were `Synced/Healthy` with child chart `0.1.32`. The
+new Helper Pod was Ready 1/1 with 0 restarts; its original PVC remained Bound
+and Service endpoint was `10.42.0.79:8080`. Setup and operations JS/CSS
+returned HTTP 200, unauthenticated operations API returned 401, and health
+reported Helper version `0.2.24`. During the `Recreate` interval, four Helper
+samples returned 503 from `02:05:43Z` to `02:05:52Z`, then returned 200. The
+main Sub2API Pod UID remained
+`ff3066c2-34e1-439b-9b9e-5b028212caa3`; all 33 public health samples from Git
+push returned 200.
+
+The new image adds four cashbook tables. For rollback, follow the
+[upstream Helper recovery guidance](https://github.com/AaronYang0628/sub2api-helper/blob/13bac613b575fcb4c19bd91dbfeadb0ad6683117/docs/deployment.md#升级与回滚):
+preserve the new data, restore a copy of the verified pre-upgrade data, and
+pair that copy with the old image. Never start the old image against migrated
+data. Revert the Helper GitOps commit only as part of this matched image and
+data recovery path.
 
 Git commit `f938da3` adds the separate Git-owned
 `manifests/sub2api-helper-ingress.yaml`, included by
