@@ -423,8 +423,8 @@ It remained on Pod UID
 `sha256:bb592bd096b85987bc68c5c6a654b39ec03f205099f8e7ec1badb293b2dc4ee8`.
 
 The current Helper image is
-`ghcr.io/aaronyang0628/sub2api-helper:sha-f0baa7a9e52afa3ec775508f0fb894cc63dbfc4e`
-(GitOps commit `50e2b9a31e98629ce0c9e455df67d9c5da15242f`).
+`ghcr.io/aaronyang0628/sub2api-helper:sha-511a5a110cd4e14917db915497a1e74f9f3e245d`
+(GitOps commit `e94491b28eed0f050520b174f4ed3015b156d976`).
 
 #### Historical Helper deployment: 2026-12-03 02:05Z
 
@@ -546,6 +546,48 @@ HTTP 200.
 For rollback, pair the old image only with a copy of the matching pre-upgrade
 data archive above. Never start the old image against migrated data; revert the
 Helper GitOps commit only as part of that matched recovery.
+
+#### Verified Helper deployment: 2026-12-05 13:35Z
+
+GitOps commit `e94491b28eed0f050520b174f4ed3015b156d976` changed only the Helper
+image from
+`ghcr.io/aaronyang0628/sub2api-helper:sha-f0baa7a9e52afa3ec775508f0fb894cc63dbfc4e`
+to
+`ghcr.io/aaronyang0628/sub2api-helper:sha-511a5a110cd4e14917db915497a1e74f9f3e245d`.
+CI Test and build run `47523529123` and publish run `47524039232` succeeded.
+The verified OCI index digest is
+`sha256:871bddbe35ec73821ba9199b5e9027a7ccebb6ad7236608e7b7b48545f4fd945`,
+with amd64 manifest
+`sha256:5620c1227320633071f0bbb151446464563e102812e062cd0488b27a465a56fe`.
+
+The protected pre-upgrade archive
+`/home/aaron/Ops/backups/sub2api-helper/preupgrade-20261205T133323Z.tar`
+was mode `600`, 5,222,400 bytes, SHA-256
+`096cd7aa342b3ee134904a30564ef82b57dc352e670acd5a411fed9842139934`.
+SQLite integrity passed and the archive includes the matching key. The gallery
+round finished before the snapshot, which recorded all six items as successful.
+
+ArgoCD `ops-docs` and `sub2api` both reached `Synced/Healthy` on the deployment
+commit and chart `0.1.32`, respectively. Helper Pod
+`sub2api-helper-64655d446d-4hbtm` was Ready 1/1 with zero restarts and ran the
+verified OCI index digest. Its existing PVC was Bound and Service endpoint
+`10.42.0.88:8080` was ready. Main Sub2API continued serving from Pod UID
+`ff3066c2-34e1-439b-9b9e-5b028212caa3`.
+
+At `13:35:06Z`, public `/health`, `/_helper/healthz`, and `/_helper/setup`
+returned HTTP 200 and health reported Helper version `0.2.27`. Unauthenticated
+portal models and admin analytics models returned 401. `price-detail.js`,
+`price-detail.css`, and `subscription-platform.js` matched their source SHA-256.
+The rollout monitor recorded one Helper health 503 at `13:35:01Z`. The next
+sample at `13:35:04Z` returned 200. All 29 main `/health` samples through
+`13:35:25Z` returned 200.
+
+For configuration rollback, create a Git revert of
+`e94491b28eed0f050520b174f4ed3015b156d976`. For data recovery, preserve the
+new Helper data, restore a copy of the matching pre-upgrade archive above, and
+run the old image only against that restored copy. Never start the old image
+against migrated data; follow the
+[upstream Helper recovery guidance](https://github.com/AaronYang0628/sub2api-helper/blob/511a5a110cd4e14917db915497a1e74f9f3e245d/docs/deployment.md#升级与回滚).
 
 Git commit `f938da3` adds the separate Git-owned
 `manifests/sub2api-helper-ingress.yaml`, included by
