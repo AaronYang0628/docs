@@ -423,8 +423,8 @@ It remained on Pod UID
 `sha256:bb592bd096b85987bc68c5c6a654b39ec03f205099f8e7ec1badb293b2dc4ee8`.
 
 The current Helper image is
-`ghcr.io/aaronyang0628/sub2api-helper:sha-276c77d8827e7b4e86ccf95e319046ee467ee619`
-(GitOps commit `d514c9157a384a6118088c0fdf7cffce6f1bcea2`).
+`ghcr.io/aaronyang0628/sub2api-helper:sha-f0baa7a9e52afa3ec775508f0fb894cc63dbfc4e`
+(GitOps commit `50e2b9a31e98629ce0c9e455df67d9c5da15242f`).
 
 #### Historical Helper deployment: 2026-12-03 02:05Z
 
@@ -487,7 +487,7 @@ copy of the matching pre-upgrade data archive above. Never start the old image
 against migrated data; revert the Helper GitOps commit only as part of that
 matched recovery.
 
-#### Verified Helper deployment: 2026-12-04
+#### Historical Helper deployment: 2026-12-04
 
 CI run `47330891080` succeeded. GitOps commit
 `d514c9157a384a6118088c0fdf7cffce6f1bcea2`, pushed at `12:23:06Z`, changed
@@ -512,6 +512,36 @@ hash, and unauthenticated categories admin GET returned 401. SQLite tables
 then returned 200. Main Sub2API remained on Pod UID
 `ff3066c2-34e1-439b-9b9e-5b028212caa3`; all 69 post-push health samples through
 `12:26:30Z` returned HTTP 200.
+
+For rollback, pair the old image only with a copy of the matching pre-upgrade
+data archive above. Never start the old image against migrated data; revert the
+Helper GitOps commit only as part of that matched recovery.
+
+#### Verified Helper deployment: 2026-12-05
+
+CI run `47512516524` passed; the verified OCI runtime index digest is
+`sha256:1fab79456aa2e22255375740f834aca08b7d100cc2b45f848b8280f27444e178f`.
+GitOps commit `50e2b9a31e98629ce0c9e455df67d9c5da15242f`, pushed at
+`11:32:56Z`, changed only the Helper Deployment image in the rendered diff.
+The protected pre-upgrade archive
+`/home/aaron/Ops/backups/sub2api-helper/preupgrade-20261205T113141Z.tar`
+was 5,089,280 bytes, mode `600`, SHA-256
+`54241018d9b2e7d02b55686ad5b182c6b794218aaf670f86f3d292fe33dc89bf`;
+it contains the matching key and passed SQLite integrity validation. All six
+gallery operations succeeded against both the archive and deployed database.
+
+Parent and child ArgoCD Applications were `Synced/Healthy`, with child chart
+`0.1.32`. Helper Pod `sub2api-helper-7d7d98c575-bmcfk` was Ready 1/1 with
+0 restarts; the original PVC remained Bound and Service endpoint
+`10.42.0.86:8080` was ready. Setup, health, `cost-schedule.js`, and
+`operations-view.js` returned HTTP 200 with expected asset hashes;
+unauthenticated portal operations and categories API returned 401. Health
+reported `0.2.27`; SQLite columns `cost_plans.billing_month` and
+`cashbook_entries.subscription_platform` were present. Four public Helper
+probes returned 503 from `11:34:31Z` through `11:34:40Z` during `Recreate`,
+then returned 200. Main Sub2API remained on Pod UID
+`ff3066c2-34e1-439b-9b9e-5b028212caa3`; all 55 post-push health probes returned
+HTTP 200.
 
 For rollback, pair the old image only with a copy of the matching pre-upgrade
 data archive above. Never start the old image against migrated data; revert the
