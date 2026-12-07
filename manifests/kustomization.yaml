@@ -27,4 +27,6 @@ resources:
   - sub2api-priorityclass.yaml
   - sub2api-token-ingress.yaml
   - sub2api-helper-ingress.yaml
+  - sub2api-web.yaml
+  - sub2api-beta-ingress.yaml
   - svc.yaml

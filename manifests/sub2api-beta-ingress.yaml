@@ -1,0 +1,307 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: sub2api-beta
+  namespace: application
+  annotations:
+    cert-manager.io/cluster-issuer: lets-encrypt
+    nginx.ingress.kubernetes.io/proxy-body-size: "10m"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "600"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "600"
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: token-beta.72602.space
+      http:
+        paths:
+          - path: /_helper
+            pathType: Prefix
+            backend:
+              service:
+                name: sub2api-helper
+                port:
+                  number: 8080
+          - path: /api
+            pathType: Prefix
+            backend:
+              service:
+                name: sub2api
+                port:
+                  number: 8080
+          - path: /v1
+            pathType: Prefix
+            backend:
+              service:
+                name: sub2api
+                port:
+                  number: 8080
+          - path: /v1beta
+            pathType: Prefix
+            backend:
+              service:
+                name: sub2api
+                port:
+                  number: 8080
+          - path: /backend-api
+            pathType: Prefix
+            backend:
+              service:
+                name: sub2api
+                port:
+                  number: 8080
+          - path: /antigravity
+            pathType: Prefix
+            backend:
+              service:
+                name: sub2api
+                port:
+                  number: 8080
+          - path: /openapi.json
+            pathType: Prefix
+            backend:
+              service:
+                name: sub2api
+                port:
+                  number: 8080
+          - path: /health
+            pathType: Prefix
+            backend:
+              service:
+                name: sub2api
+                port:
+                  number: 8080
+          - path: /healthz
+            pathType: Prefix
+            backend:
+              service:
+                name: sub2api
+                port:
+                  number: 8080
+          - path: /setup
+            pathType: Prefix
+            backend:
+              service:
+                name: sub2api
+                port:
+                  number: 8080
+          - path: /responses
+            pathType: Prefix
+            backend:
+              service:
+                name: sub2api
+                port:
+                  number: 8080
+          - path: /models
+            pathType: Prefix
+            backend:
+              service:
+                name: sub2api
+                port:
+                  number: 8080
+          - path: /chat/completions
+            pathType: Prefix
+            backend:
+              service:
+                name: sub2api
+                port:
+                  number: 8080
+          - path: /embeddings
+            pathType: Prefix
+            backend:
+              service:
+                name: sub2api
+                port:
+                  number: 8080
+          - path: /realtime
+            pathType: Prefix
+            backend:
+              service:
+                name: sub2api
+                port:
+                  number: 8080
+          - path: /tts
+            pathType: Prefix
+            backend:
+              service:
+                name: sub2api
+                port:
+                  number: 8080
+          - path: /stt
+            pathType: Prefix
+            backend:
+              service:
+                name: sub2api
+                port:
+                  number: 8080
+          - path: /custom-voices
+            pathType: Prefix
+            backend:
+              service:
+                name: sub2api
+                port:
+                  number: 8080
+          - path: /web_search
+            pathType: Prefix
+            backend:
+              service:
+                name: sub2api
+                port:
+                  number: 8080
+          - path: /x_search
+            pathType: Prefix
+            backend:
+              service:
+                name: sub2api
+                port:
+                  number: 8080
+          - path: /images
+            pathType: Prefix
+            backend:
+              service:
+                name: sub2api
+                port:
+                  number: 8080
+          - path: /videos
+            pathType: Prefix
+            backend:
+              service:
+                name: sub2api
+                port:
+                  number: 8080
+          - path: /messages/count_tokens
+            pathType: Prefix
+            backend:
+              service:
+                name: sub2api
+                port:
+                  number: 8080
+          - path: /alpha/search
+            pathType: Prefix
+            backend:
+              service:
+                name: sub2api
+                port:
+                  number: 8080
+          - path: /contents
+            pathType: Prefix
+            backend:
+              service:
+                name: sub2api
+                port:
+                  number: 8080
+          - path: /v3
+            pathType: Prefix
+            backend:
+              service:
+                name: sub2api
+                port:
+                  number: 8080
+          - path: /live
+            pathType: Prefix
+            backend:
+              service:
+                name: sub2api
+                port:
+                  number: 8080
+          - path: /systemone
+            pathType: Prefix
+            backend:
+              service:
+                name: sub2api
+                port:
+                  number: 8080
+          - path: /assets
+            pathType: Prefix
+            backend:
+              service:
+                name: sub2api
+                port:
+                  number: 8080
+          - path: /static
+            pathType: Prefix
+            backend:
+              service:
+                name: sub2api
+                port:
+                  number: 8080
+          - path: /fonts
+            pathType: Prefix
+            backend:
+              service:
+                name: sub2api
+                port:
+                  number: 8080
+          - path: /src
+            pathType: Prefix
+            backend:
+              service:
+                name: sub2api
+                port:
+                  number: 8080
+          - path: /ready
+            pathType: Prefix
+            backend:
+              service:
+                name: sub2api
+                port:
+                  number: 8080
+          - path: /readyz
+            pathType: Prefix
+            backend:
+              service:
+                name: sub2api
+                port:
+                  number: 8080
+          - path: /readiness
+            pathType: Prefix
+            backend:
+              service:
+                name: sub2api
+                port:
+                  number: 8080
+          - path: /liveness
+            pathType: Prefix
+            backend:
+              service:
+                name: sub2api
+                port:
+                  number: 8080
+          - path: /metrics
+            pathType: Prefix
+            backend:
+              service:
+                name: sub2api
+                port:
+                  number: 8080
+          - path: /docs
+            pathType: Prefix
+            backend:
+              service:
+                name: sub2api
+                port:
+                  number: 8080
+          - path: /redoc
+            pathType: Prefix
+            backend:
+              service:
+                name: sub2api
+                port:
+                  number: 8080
+          - path: /favicon.ico
+            pathType: Prefix
+            backend:
+              service:
+                name: sub2api
+                port:
+                  number: 8080
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: sub2api-web
+                port:
+                  number: 80
+  tls:
+    - hosts:
+        - token-beta.72602.space
+      secretName: token-beta.72602.space-tls

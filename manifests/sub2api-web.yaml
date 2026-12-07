@@ -1,0 +1,206 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: sub2api-web
+  namespace: application
+data:
+  default.conf: |
+    map $http_upgrade $helper_connection_upgrade {
+        default upgrade;
+        '' close;
+    }
+
+    map $http_accept $helper_document_accept {
+        default 0;
+        "~*(?:text/html|application/xhtml\+xml)[^,]*;\s*q\s*=\s*(?:0(?:\.0*)?|\.0+)\s*(?:[,;]|$)" 0;
+        ~*text/html 1;
+        ~*application/xhtml\+xml 1;
+    }
+
+    map $http_sec_fetch_dest $helper_document_destination {
+        default 0;
+        '' 1;
+        document 1;
+        iframe 1;
+    }
+
+    map $http_upgrade $helper_document_no_upgrade {
+        default 0;
+        '' 1;
+    }
+
+    map $http_sec_websocket_key $helper_document_no_websocket_key {
+        default 0;
+        '' 1;
+    }
+
+    map $uri $helper_document_route {
+        default 1;
+        ~^/(?:_helper|api|v1|v1beta|backend-api|antigravity|assets|static|fonts|src|contents|v3|live|systemone|ready|readyz|readiness|liveness|metrics|docs|redoc)(?:/|$) 0;
+        /openapi.json 0;
+        ~^/\.well-known(?:/|$) 0;
+        ~^/(?:health|healthz|models|responses|embeddings|realtime|tts|stt|web_search|x_search|custom-voices)(?:/|$) 0;
+        ~^/(?:images|videos)(?:/|$) 0;
+        ~^/(?:chat/completions|messages/count_tokens|alpha/search)(?:/|$) 0;
+        ~^/(?:contents/generations/tasks|v3/contents/generations/tasks)(?:/|$) 0;
+        ~^/setup/ 0;
+        ~*\.(?:css|js|mjs|map|json|webmanifest|ico|png|jpe?g|gif|webp|svg|avif|woff2?|ttf|otf|txt|xml|pdf|zip|gz|mp4|webm|mp3|wav)$ 0;
+    }
+
+    map "$helper_injection_enabled:$request_method:$helper_document_accept:$helper_document_route:$helper_document_destination:$helper_document_no_upgrade:$helper_document_no_websocket_key" $helper_document_target {
+        default @sub2api_original;
+        "1:GET:1:1:1:1:1" @helper_document;
+    }
+
+    resolver 10.43.0.10 valid=30s ipv6=off;
+    resolver_timeout 3s;
+
+    server {
+        listen 8080;
+        server_name _;
+
+        client_body_temp_path /tmp/client_temp;
+        proxy_temp_path /tmp/proxy_temp_path;
+        set $sub2api_origin http://sub2api.application.svc.cluster.local:8080;
+        set $helper_origin http://sub2api-helper.application.svc.cluster.local:8080;
+        set $helper_injection_enabled 0;
+
+        client_max_body_size 10m;
+        proxy_http_version 1.1;
+        proxy_set_header Host $http_host;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $helper_connection_upgrade;
+        proxy_set_header X-Forwarded-Proto $http_x_forwarded_proto;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_buffering off;
+        proxy_request_buffering off;
+        proxy_read_timeout 600s;
+        proxy_send_timeout 600s;
+        proxy_next_upstream off;
+        access_log off;
+
+        location = /_nginx-health {
+            access_log off;
+            default_type text/plain;
+            return 200 "ok\n";
+        }
+
+        location ^~ /_helper/ {
+            proxy_connect_timeout 1s;
+            proxy_pass $helper_origin$request_uri;
+        }
+
+        location / {
+            root /var/empty/helper-ingress-no-files;
+            try_files /__helper_dispatch_no_file__ $helper_document_target;
+        }
+
+        location @sub2api_original {
+            proxy_connect_timeout 1s;
+            proxy_pass $sub2api_origin$request_uri;
+        }
+
+        location @helper_document {
+            proxy_connect_timeout 1s;
+            proxy_read_timeout 10s;
+            proxy_intercept_errors on;
+            error_page 404 502 503 504 = @sub2api_original;
+            proxy_pass $helper_origin$request_uri;
+        }
+    }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sub2api-web
+  namespace: application
+  labels:
+    app.kubernetes.io/name: sub2api-web
+spec:
+  replicas: 1
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: sub2api-web
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: sub2api-web
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101
+        runAsGroup: 101
+        fsGroup: 101
+        seccompProfile:
+          type: RuntimeDefault
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: nginx
+          image: docker.io/nginx/nginx-unprivileged:stable-alpine
+          imagePullPolicy: IfNotPresent
+          command: ["nginx"]
+          args: ["-g", "daemon off;"]
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+          readinessProbe:
+            httpGet:
+              path: /_nginx-health
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 2
+          livenessProbe:
+            httpGet:
+              path: /_nginx-health
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 20
+            timeoutSeconds: 2
+          resources:
+            requests:
+              cpu: 20m
+              memory: 32Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: config
+              mountPath: /etc/nginx/conf.d
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: config
+          configMap:
+            name: sub2api-web
+        - name: tmp
+          emptyDir:
+            sizeLimit: 32Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: sub2api-web
+  namespace: application
+  labels:
+    app.kubernetes.io/name: sub2api-web
+spec:
+  selector:
+    app.kubernetes.io/name: sub2api-web
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+      protocol: TCP
