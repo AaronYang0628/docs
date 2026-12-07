@@ -91,7 +91,7 @@ spec:
                         - name: HELPER_PUBLIC_URL
                           value: https://token.72602.space
                         - name: HELPER_NATIVE_UI
-                          value: "false"
+                          value: "true"
                         - name: HELPER_LEGACY_ROUTES
                           value: "false"
                         - name: TZ

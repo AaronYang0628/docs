@@ -52,38 +52,59 @@ data:
         "1:GET:1:1:1:1:1" @helper_document;
     }
 
+    map $http_x_forwarded_proto $helper_forwarded_proto {
+        default $http_x_forwarded_proto;
+        '' $scheme;
+    }
+
+    map $http_x_real_ip $helper_real_ip {
+        default $http_x_real_ip;
+        '' $remote_addr;
+    }
+
+    map $http_x_forwarded_for $helper_forwarded_for {
+        default $http_x_forwarded_for;
+        '' $remote_addr;
+    }
+
+    log_format helper_route '$time_iso8601 $request_method $uri $status upstream=$upstream_addr upstream_status=$upstream_status rt=$request_time urt=$upstream_response_time';
+
     resolver 10.43.0.10 valid=30s ipv6=off;
     resolver_timeout 3s;
+
+    server {
+        listen 8081;
+        access_log off;
+        location = /healthz {
+            default_type text/plain;
+            return 200 "ok\n";
+        }
+    }
 
     server {
         listen 8080;
         server_name _;
 
-        client_body_temp_path /tmp/client_temp;
-        proxy_temp_path /tmp/proxy_temp_path;
         set $sub2api_origin http://sub2api.application.svc.cluster.local:8080;
         set $helper_origin http://sub2api-helper.application.svc.cluster.local:8080;
-        set $helper_injection_enabled 0;
+        set $helper_injection_enabled 1;
 
         client_max_body_size 10m;
         proxy_http_version 1.1;
         proxy_set_header Host $http_host;
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header Connection $helper_connection_upgrade;
-        proxy_set_header X-Forwarded-Proto $http_x_forwarded_proto;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $helper_forwarded_proto;
+        proxy_set_header X-Forwarded-For $helper_forwarded_for;
+        proxy_set_header X-Real-IP $helper_real_ip;
         proxy_buffering off;
         proxy_request_buffering off;
         proxy_read_timeout 600s;
         proxy_send_timeout 600s;
         proxy_next_upstream off;
+        # Replace with `access_log /dev/stdout helper_route;` only while
+        # checking upstream routing. $uri omits the query string.
         access_log off;
-
-        location = /_nginx-health {
-            access_log off;
-            default_type text/plain;
-            return 200 "ok\n";
-        }
 
         location ^~ /_helper/ {
             proxy_connect_timeout 1s;
@@ -103,6 +124,7 @@ data:
         location @helper_document {
             proxy_connect_timeout 1s;
             proxy_read_timeout 10s;
+            proxy_send_timeout 10s;
             proxy_intercept_errors on;
             error_page 404 502 503 504 = @sub2api_original;
             proxy_pass $helper_origin$request_uri;
@@ -150,16 +172,19 @@ spec:
             - name: http
               containerPort: 8080
               protocol: TCP
+            - name: health
+              containerPort: 8081
+              protocol: TCP
           readinessProbe:
             httpGet:
-              path: /_nginx-health
-              port: http
+              path: /healthz
+              port: health
             periodSeconds: 10
             timeoutSeconds: 2
           livenessProbe:
             httpGet:
-              path: /_nginx-health
-              port: http
+              path: /healthz
+              port: health
             initialDelaySeconds: 10
             periodSeconds: 20
             timeoutSeconds: 2
