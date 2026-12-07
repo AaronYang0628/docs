@@ -683,7 +683,7 @@ access logging is disabled. Setup is at
 `https://token.72602.space/_helper/setup`; health is
 `https://token.72602.space/_helper/healthz`.
 
-#### Verified Helper beta entrance: 2026-12-07
+#### Verified Helper UI and production cutover: 2026-12-07
 
 GitOps commit `d80f45f2826608c080ac38ff0bf3a2aa8d2dca20` added
 `manifests/sub2api-web.yaml` and `manifests/sub2api-beta-ingress.yaml`;
@@ -702,19 +702,31 @@ The beta nginx ConfigMap passed `nginx -t`; its probe is `8081/healthz`, and
 the Service exposes only port `8080`. Exact header pass-through maps and
 document dispatch are deployed.
 
-The beta Ingress sends known API prefixes and `/_helper` directly to the
-existing Sub2API and Helper Services, preserving their current service paths;
-root and page navigations go through the web Service. With TLS verification,
-GET `/` and `/admin/groups` each returned HTTP 200 `text/html` and contained
-exactly two literal `data-sub2api-helper-native` markers. GET
-`/api/v1/settings/public` returned HTTP 200 `application/json` with zero such
-markers; `/_helper/native.js` returned HTTP 200 `application/javascript`.
-`/_helper/healthz` reported `status=ok`, version `0.2.27`. The production
-Ingress `sub2api-token` still routes `/` directly to `sub2api`; its `/` and
-public settings GET both returned HTTP 200. The main Sub2API image was
-unchanged; its Pod UID is
-`ff3066c2-34e1-439b-9b9e-5b028212caa3`, with generation `35/35`. No evidence
-of a Sub2API rollout was found; no numeric before/after comparison is claimed.
+The production cutover commit
+`838bfd960ee0274bcb5c8f580ffee271170ba71f` was observed by `ops-docs` at that
+exact revision, `Synced/Healthy`, with automated operation `Succeeded`. The
+`sub2api` Application was `Synced/Healthy` on chart `0.1.32`;
+`ingress-nginx` was `Synced/Healthy` on `4.15.1`. Production
+`token.72602.space` now routes `/` to `sub2api-web:80`; its 39 explicit direct
+paths route to `sub2api:8080`, while the existing `/_helper` Ingress routes to
+`sub2api-helper:8080`. Beta keeps `/` on the web Service and direct/API paths
+on Sub2API. Both host certificates are Ready. The web Pod was Ready and passed
+`nginx -t`; its Service targetPort is `8080`. Sub2API and Helper endpoints
+were Ready, and the Sub2API Deployment was 1/1 Ready. Its Pod and latest
+ReplicaSet were created on December 2, before the route change; the route
+change did not roll out the main Deployment.
+
+With no credentials, TLS 1.3 verified GET requests to production `/` and
+`/api/v1/settings/public` returned HTTP 200; the root was `text/html` with
+exactly two literal `data-sub2api-helper-native` markers, and public settings
+was `application/json` with zero markers. Production `/health` and
+`/_helper/healthz` also returned HTTP 200; Helper health reported version
+`0.2.27`. Beta `/` and `/api/v1/settings/public` both returned HTTP 200 over
+TLS 1.3. Earlier beta checks also returned `/admin/groups` as HTTP 200
+`text/html` with exactly two markers and `/_helper/native.js` as HTTP 200
+`application/javascript`. No response bodies were output or stored. The main
+Sub2API image remains unchanged; Pod UID
+`ff3066c2-34e1-439b-9b9e-5b028212caa3`, generation `35/35`.
 
 Production `session_binding_enabled` remains unverified. Native Helper admin
 actions fail closed when that setting is true or unknown. No credentials,
@@ -724,7 +736,10 @@ behavior that require an admin browser login remain unverified.
 Beta is for authorized testing. Keep browser login sessions separate from the
 production domain. The Helper and its PVC are shared with production: guide,
 email, and scheduler writes can affect production data or users. Use controlled
-test objects only. To roll back beta injection, Git-revert
+test objects only. To roll back the production route cutover, Git-revert
+`838bfd960ee0274bcb5c8f580ffee271170ba71f` and let `ops-docs` synchronize it;
+this returns production `/` to direct Sub2API while leaving the beta route
+available. To roll back beta injection, Git-revert
 `c64e48c50a25d89a26016809a89fb1d97c17746d` and let `ops-docs` synchronize it.
 To remove the beta entrance, Git-revert
 `d80f45f2826608c080ac38ff0bf3a2aa8d2dca20` and let `ops-docs` synchronize it.
