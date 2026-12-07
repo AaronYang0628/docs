@@ -683,6 +683,53 @@ access logging is disabled. Setup is at
 `https://token.72602.space/_helper/setup`; health is
 `https://token.72602.space/_helper/healthz`.
 
+#### Verified Helper beta entrance: 2026-12-07
+
+GitOps commit `d80f45f2826608c080ac38ff0bf3a2aa8d2dca20` added
+`manifests/sub2api-web.yaml` and `manifests/sub2api-beta-ingress.yaml`;
+`argocd/ops-docs` directly manages both. At `2026-12-07 06:14:10 UTC`, the
+parent was `Synced/Healthy`, operation `Succeeded`. DNS
+`token-beta.72602.space` points to `47.110.67.161` (TTL 600); its
+`lets-encrypt` Certificate is Ready and Order valid. The TLS Secret is
+`token-beta.72602.space-tls`.
+
+The later GitOps commit
+`c64e48c50a25d89a26016809a89fb1d97c17746d` enabled native Helper UI injection.
+The Sub2API child App remains on chart `0.1.32`, `Synced/Healthy`. The Helper
+image did not change; with `HELPER_NATIVE_UI=true`, its `Recreate` rollout
+completed with the Pod Ready and zero restarts, and its PVC remained Bound.
+The beta nginx ConfigMap passed `nginx -t`; its probe is `8081/healthz`, and
+the Service exposes only port `8080`. Exact header pass-through maps and
+document dispatch are deployed.
+
+The beta Ingress sends known API prefixes and `/_helper` directly to the
+existing Sub2API and Helper Services, preserving their current service paths;
+root and page navigations go through the web Service. With TLS verification,
+GET `/` and `/admin/groups` each returned HTTP 200 `text/html` and contained
+exactly two literal `data-sub2api-helper-native` markers. GET
+`/api/v1/settings/public` returned HTTP 200 `application/json` with zero such
+markers; `/_helper/native.js` returned HTTP 200 `application/javascript`.
+`/_helper/healthz` reported `status=ok`, version `0.2.27`. The production
+Ingress `sub2api-token` still routes `/` directly to `sub2api`; its `/` and
+public settings GET both returned HTTP 200. The main Sub2API image was
+unchanged; its Pod UID is
+`ff3066c2-34e1-439b-9b9e-5b028212caa3`, with generation `35/35`. No evidence
+of a Sub2API rollout was found; no numeric before/after comparison is claimed.
+
+Production `session_binding_enabled` remains unverified. Native Helper admin
+actions fail closed when that setting is true or unknown. No credentials,
+model requests, or browser admin mutations were used; row buttons and guide
+behavior that require an admin browser login remain unverified.
+
+Beta is for authorized testing. Keep browser login sessions separate from the
+production domain. The Helper and its PVC are shared with production: guide,
+email, and scheduler writes can affect production data or users. Use controlled
+test objects only. To roll back beta injection, Git-revert
+`c64e48c50a25d89a26016809a89fb1d97c17746d` and let `ops-docs` synchronize it.
+To remove the beta entrance, Git-revert
+`d80f45f2826608c080ac38ff0bf3a2aa8d2dca20` and let `ops-docs` synchronize it.
+Do not apply manual `kubectl` changes.
+
 #### Verified rollout and isolation: 2026-11-30
 
 The chart remained `0.1.31`. The Helper data PVC was Bound at `1Gi` on
