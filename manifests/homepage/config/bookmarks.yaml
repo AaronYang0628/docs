@@ -68,6 +68,10 @@
         - icon: https://raw.githubusercontent.com/AaronYang0628/docs/refs/heads/main/static/icons/dingding.png
           href: https://oa.dingtalk.com
           description: https://oa.dingtalk.com
+    - GithubStarMe:
+        - abbr: GSM
+          href: https://githubstarmate.com/
+          description: GithubStarMe
 - Tool:
     - ChatGPT:
         - abbr: chatgpt

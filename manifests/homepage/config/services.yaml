@@ -114,9 +114,4 @@
         icon: https://raw.githubusercontent.com/AaronYang0628/docs/refs/heads/main/static/icons/browserless.png
         description: Browserless Dashboard
 
-- Developer:
-    - GithubStarMe:
-        href: https://githubstarmate.com/
-        description: GithubStarMe
-
 - Conatiners: []
