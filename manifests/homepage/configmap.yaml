@@ -1028,56 +1028,129 @@ data:
   kubernetes.yaml: |-
     mode: default
     ingress: true
-  services.yaml: "- Cluster Management:\n    - Homepage:\n        icon: homepage\n
-    \       href: http://port.72602.space\n        description: 72602 Cluster Dashboard\n
-    \       namespace: monitor\n        app: homepage\n        showStats: true\n    -
-    ArgoCD:\n        icon: argo-cd\n        description: GitOps Applications\n        href:
-    https://argocd.72602.space\n        siteMonitor: https://argocd.72602.space\n
-    \       namespace: argocd\n        app: argocd-server\n        showStats: true\n
-    \       widget:\n          type: argocd\n          url: https://argocd.72602.space\n
-    \         key: \"{{HOMEPAGE_VAR_ARGOCD_KEY}}\"\n          insecure: true\n    -
-    Uptime Kuma:\n        icon: sh-uptime-kuma\n        href: https://uptime.72602.space/\n
-    \       description: Service Availability\n        siteMonitor: https://uptime.72602.space/\n
-    \       namespace: monitor\n        app: uptime-kuma\n        showStats: true\n
-    \   - Ops Agent:\n        icon: terminal\n        href: https://ops.agent.72602.space\n
-    \       description: Cluster Operations Agent\n        namespace: application\n
-    \       app: ops-agent\n        showStats: true\n- Basic Services:\n    - SSH
-    At 72602:\n        icon: terminal\n        description: SSH Service At 72602 Home\n
-    \   - Clash At 72602:\n        icon: clash\n        href: https://clash.72602.space/ui/\n
-    \       description: https://clash.72602.space/ui/\n        siteMonitor: https://clash.72602.space/ui/\n
-    \   - Clash At ECS:\n        icon: clash\n        href: http://47.110.67.161:56396/ui\n
-    \       description: http://47.110.67.161:56396\n        siteMonitor: http://47.110.67.161:56396/ui\n
-    \   - Sub2API-WZ:\n        icon: https://raw.githubusercontent.com/AaronYang0628/docs/refs/heads/main/static/icons/sub2api.png\n
-    \       href: https://sub2api.home.geekcity.tech:32443\n        description: https://sub2api.home.geekcity.tech:32443\n
-    \       siteMonitor: https://sub2api.home.geekcity.tech:32443\n    - Minio Ingress:\n
-    \       icon: minio\n        href: https://console.minio.72602.space\n        description:
-    https://console.minio.72602.space\n        siteMonitor: https://console.minio.72602.space\n-
-    72602 Hosted:\n    - API-CAFE:\n        icon: https://raw.githubusercontent.com/AaronYang0628/docs/refs/heads/main/static/icons/alembic.jpg\n
-    \       href: https://token.72602.space\n        description: https://token.72602.space\n
-    \       siteMonitor: https://token.72602.space\n        namespace: application\n
-    \       app: sub2api\n        showStats: true\n    - Sub2API Helper:\n        icon:
-    mdi-tools\n        href: https://token.72602.space/_helper/setup\n        description:
-    Sub2API Helper health\n        siteMonitor: https://token.72602.space/_helper/healthz\n
-    \   - Mailu:\n        icon: https://raw.githubusercontent.com/Mailu/Mailu/master/docs/assets/logomark.png\n
-    \       href: https://mail.72602.space\n        description: https://mail.72602.space\n
-    \       siteMonitor: https://mail.72602.space\n        namespace: mailu\n        app:
-    mailu\n        showStats: true\n    - N8N Ingress:\n        icon: n8n\n        href:
-    https://n8n.72602.space\n        description: https://n8n.72602.space\n        siteMonitor:
-    https://n8n.72602.space\n    - Port Blog Ingress:\n        href: https://ops.docs.72602.space\n
-    \       icon: hugo\n        description: https://ops.docs.72602.space\n        siteMonitor:
-    https://ops.docs.72602.space\n    - Charge Spot Quest:\n        icon: mdi-ev-station\n
-    \       href: https://charge.72602.space\n        description: https://charge.72602.space\n
-    \       siteMonitor: https://charge.72602.space/health\n        namespace: charge-spot\n
-    \       app: charge-spot-quest\n        showStats: true\n- External Links:\n    -
-    ZJLAB Nanhu:\n        href: https://zjic.zhejianglab.com/portal/navigation\n        icon:
-    https://raw.githubusercontent.com/AaronYang0628/docs/refs/heads/main/static/icons/zjlab.png\n
-    \       description: https://zjic.zhejianglab.com/portal/navigation\n        siteMonitor:
-    https://zjic.zhejianglab.com/portal/navigation\n    - ZJLAB Haina:\n        href:
-    https://open-sci-datahub.zero2x.org/home\n        icon: https://raw.githubusercontent.com/AaronYang0628/docs/refs/heads/main/static/icons/zjlab.png\n
-    \       description: https://open-sci-datahub.zero2x.org/home\n        siteMonitor:
-    https://open-sci-datahub.zero2x.org/home\n    - Browserless:\n        href: https://www.browserless.io/account/dashboard\n
-    \       icon: https://raw.githubusercontent.com/AaronYang0628/docs/refs/heads/main/static/icons/browserless.png\n
-    \       description: Browserless Dashboard\n         \n- Conatiners: []\n"
+  services.yaml: |
+    - Cluster Management:
+        - Homepage:
+            icon: homepage
+            href: http://port.72602.space
+            description: 72602 Cluster Dashboard
+            namespace: monitor
+            app: homepage
+            showStats: true
+        - ArgoCD:
+            icon: argo-cd
+            description: GitOps Applications
+            href: https://argocd.72602.space
+            siteMonitor: https://argocd.72602.space
+            namespace: argocd
+            app: argocd-server
+            showStats: true
+            widget:
+              type: argocd
+              url: https://argocd.72602.space
+              key: "{{HOMEPAGE_VAR_ARGOCD_KEY}}"
+              insecure: true
+        - Uptime Kuma:
+            icon: sh-uptime-kuma
+            href: https://uptime.72602.space/
+            description: Service Availability
+            siteMonitor: https://uptime.72602.space/
+            namespace: monitor
+            app: uptime-kuma
+            showStats: true
+        - Ops Agent:
+            icon: terminal
+            href: https://ops.agent.72602.space
+            description: Cluster Operations Agent
+            namespace: application
+            app: ops-agent
+            showStats: true
+    - Basic Services:
+        - SSH At 72602:
+            icon: terminal
+            description: SSH Service At 72602 Home
+        - Clash At 72602:
+            icon: clash
+            href: https://clash.72602.space/ui/
+            description: https://clash.72602.space/ui/
+            siteMonitor: https://clash.72602.space/ui/
+        - Clash At ECS:
+            icon: clash
+            href: http://47.110.67.161:56396/ui
+            description: http://47.110.67.161:56396
+            siteMonitor: http://47.110.67.161:56396/ui
+        - Sub2API-WZ:
+            icon: https://raw.githubusercontent.com/AaronYang0628/docs/refs/heads/main/static/icons/sub2api.png
+            href: https://sub2api.home.geekcity.tech:32443
+            description: https://sub2api.home.geekcity.tech:32443
+            siteMonitor: https://sub2api.home.geekcity.tech:32443
+        - Minio Ingress:
+            icon: minio
+            href: https://console.minio.72602.space
+            description: https://console.minio.72602.space
+            siteMonitor: https://console.minio.72602.space
+    - 72602 Hosted:
+        - API-CAFE:
+            icon: https://raw.githubusercontent.com/AaronYang0628/docs/refs/heads/main/static/icons/alembic.jpg
+            href: https://token.72602.space
+            description: https://token.72602.space
+            siteMonitor: https://token.72602.space
+            namespace: application
+            app: sub2api
+            showStats: true
+        - Sub2API Helper:
+            icon: mdi-tools
+            href: https://token.72602.space/_helper/setup
+            description: Sub2API Helper health
+            siteMonitor: https://token.72602.space/_helper/healthz
+        - Mailu:
+            icon: https://raw.githubusercontent.com/Mailu/Mailu/master/docs/assets/logomark.png
+            href: https://mail.72602.space
+            description: https://mail.72602.space
+            siteMonitor: https://mail.72602.space
+            namespace: mailu
+            app: mailu
+            showStats: true
+        - N8N Ingress:
+            icon: n8n
+            href: https://n8n.72602.space
+            description: https://n8n.72602.space
+            siteMonitor: https://n8n.72602.space
+        - Port Blog Ingress:
+            href: https://ops.docs.72602.space
+            icon: hugo
+            description: https://ops.docs.72602.space
+            siteMonitor: https://ops.docs.72602.space
+        - Charge Spot Quest:
+            icon: mdi-ev-station
+            href: https://charge.72602.space
+            description: https://charge.72602.space
+            siteMonitor: https://charge.72602.space/health
+            namespace: charge-spot
+            app: charge-spot-quest
+            showStats: true
+    - External Links:
+        - ZJLAB Nanhu:
+            href: https://zjic.zhejianglab.com/portal/navigation
+            icon: https://raw.githubusercontent.com/AaronYang0628/docs/refs/heads/main/static/icons/zjlab.png
+            description: https://zjic.zhejianglab.com/portal/navigation
+            siteMonitor: https://zjic.zhejianglab.com/portal/navigation
+        - ZJLAB Haina:
+            href: https://open-sci-datahub.zero2x.org/home
+            icon: https://raw.githubusercontent.com/AaronYang0628/docs/refs/heads/main/static/icons/zjlab.png
+            description: https://open-sci-datahub.zero2x.org/home
+            siteMonitor: https://open-sci-datahub.zero2x.org/home
+        - Browserless:
+            href: https://www.browserless.io/account/dashboard
+            icon: https://raw.githubusercontent.com/AaronYang0628/docs/refs/heads/main/static/icons/browserless.png
+            description: Browserless Dashboard
+
+    - Developer:
+        - GithubStarMe:
+            href: https://githubstarmate.com/
+            description: GithubStarMe
+
+    - Conatiners: []
   settings.yaml: |
     title: 72602 Homepage
     theme: gray
