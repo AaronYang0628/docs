@@ -125,8 +125,8 @@ description = "Deploy Sub2API through the 72602 GitOps parent and OCI Helm child
   ```
   {{% /notice %}}
 
-  Expected release values are chart `0.1.32`, application `0.2.27`, and image
-  `ghcr.io/wei-shaw/sub2api@sha256:c32fdbf401c265a626a8131cd1db08202dfc30785e05891896ac4f798441148d`
+  Expected release values are chart `0.1.33`, application `0.2.28`, and image
+  `ghcr.io/wei-shaw/sub2api@sha256:411412a99dc35c75b3f6269d156f1ac4dcc9b3efe5a106bc3acbf747490dd04b`
   (Linux amd64).
   The TLS certificate is `Ready`; the
   `sub2api-data` PVC is `10Gi` and the Redis PVC is `8Gi`, both `local-path`

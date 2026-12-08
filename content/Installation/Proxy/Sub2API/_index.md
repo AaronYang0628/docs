@@ -11,8 +11,8 @@ tags = ["sub2api", "ai"]
 - Git owner: `argocd/ops-docs`, source `https://github.com/AaronYang0628/docs.git`, path `manifests`
 - ArgoCD Application: `argocd/sub2api`
 - Namespace: `application`
-- OCI chart: `ghcr.io/aaronyang0628/helm-chart-mirror/sub2api` (`0.1.32`, upstream app `0.2.27`)
-- Application image: `ghcr.io/wei-shaw/sub2api@sha256:c32fdbf401c265a626a8131cd1db08202dfc30785e05891896ac4f798441148d` (Linux amd64)
+- OCI chart: `ghcr.io/aaronyang0628/helm-chart-mirror/sub2api` (`0.1.33`, upstream app `0.2.28`)
+- Application image: `ghcr.io/wei-shaw/sub2api@sha256:411412a99dc35c75b3f6269d156f1ac4dcc9b3efe5a106bc3acbf747490dd04b` (Linux amd64)
 - Public API and OAuth host: `token.72602.space`
 - Ingress class: `nginx`
 - TLS certificate: `token.72602.space-tls` (`Ready`)

@@ -22,8 +22,8 @@ kubectl -n application get pods,svc,ingress,pvc
 kubectl -n application get certificate,certificaterequest,order,challenge
 ```
 
-The expected values are OCI chart `0.1.32`, application `0.2.27`, image
-`ghcr.io/wei-shaw/sub2api@sha256:c32fdbf401c265a626a8131cd1db08202dfc30785e05891896ac4f798441148d`
+The expected values are OCI chart `0.1.33`, application `0.2.28`, image
+`ghcr.io/wei-shaw/sub2api@sha256:411412a99dc35c75b3f6269d156f1ac4dcc9b3efe5a106bc3acbf747490dd04b`
 (Linux amd64),
 namespace `application`, and host
 `token.72602.space`. The application PVC is `10Gi`; the Redis PVC is `8Gi`
@@ -76,6 +76,44 @@ all returned HTTP 200 with `ok`. The Helper retained its existing Pod UID and
 runtime digest. Deployment rollback is a new Git revert of
 `d9ba7e6e517ce45df0836097c86b7bee146d82ef` to chart `0.1.31`; database
 recovery requires an isolated restore and deliberate configuration switch.
+
+### Verified upgrade: 2026-12-08 (chart 0.1.33 / application 0.2.28)
+
+Upstream `v0.2.28` was released at `2026-12-07T09:49:17Z`. Mirror PR #24
+merged as `e2623981e56f1f8b0f34b0f9cc588e73bae9ada8`; Chart CI, Mirror CI,
+Publish, and Pages succeeded. An independent anonymous Helm OCI pull and Pages
+download matched source package SHA-256
+`20385b5dda257ecdd972056345255ecab1c52ae01af26e20e8512e7bdf6f511e`; the OCI
+manifest digest was
+`sha256:9748c44d19df1010d8629ffbe3b5cbbe89d2286d6fe1f4ca8622fe88e2522440`.
+The upgrade backup and artifact hashes are recorded in
+[Backup & Restore](../backup/).
+
+GitOps commit `7e6e5fe140b0a4e8ce19c6403d7d17c808cc7d45` changed only
+`targetRevision`, from chart `0.1.32` to `0.1.33`. Both `ops-docs` and
+`sub2api` Applications were `Synced/Healthy`, operations `Succeeded`.
+Deployment rollout was 1/1; the Ready Pod had 0 restarts and its image ID
+matched Linux amd64 image
+`ghcr.io/wei-shaw/sub2api@sha256:411412a99dc35c75b3f6269d156f1ac4dcc9b3efe5a106bc3acbf747490dd04b`.
+The ready Service endpoint `10.42.0.109:8080` returned `{"status":"ok"}` from
+internal `/health`. Redis was 1/1 ready with a ready endpoint and Bound PVC; it
+had two prior restarts. Public settings reported app `0.2.28`; public `/health`
+returned HTTP 200 without a version field. The Helper remained unchanged at
+version `0.2.27`; see [Sub2API Helper](#sub2api-helper) for its checks and
+route ownership.
+
+Migration `243_ollama_cloud_channel_monitor_provider.sql` idempotently extends
+the two channel-monitor provider CHECK constraints to include `ollama_cloud`;
+it contains no DML. No other migration was added between app `0.2.27` and
+`0.2.28`. Chat Completions forwarded to Anthropic API Key now defaults to
+prompt caching via `cache_control`, which can change billable cached tokens.
+Clients can disable it with `cache_control: false` or `null`.
+
+To roll back deployment configuration, create a new Git revert of
+`7e6e5fe140b0a4e8ce19c6403d7d17c808cc7d45` to chart `0.1.32` and reconcile
+the parent and child Applications. Migrations are forward-only; database
+recovery requires restoring the backup into an isolated database followed by a
+deliberate configuration switch.
 
 <p> <b>1.back up</b> PostgreSQL before changing chart or image values </p>
 
@@ -395,6 +433,29 @@ curl -fsS https://token.72602.space/v1/chat/completions \
 unset SUB2API_API_TOKEN MODEL_ID
 ```
 ### Sub2API Helper
+
+The current Helper image remains
+`ghcr.io/aaronyang0628/sub2api-helper:sha-dd24eaa41e51189e5ce10fc5e78f2349fcd9ca5e`,
+with runtime digest
+`sha256:5228bd1a91f9f590bb32bad86ecc62e4dcb5f5115a1279e19faa3e063e53f558`.
+The Deployment is 1/1, its Pod is Ready with 0 restarts, and its PVC is Bound.
+`/_helper/healthz` returns HTTP 200 and reports Helper version `0.2.27`.
+
+Check browser injection and public settings with their expected `Accept`
+headers. The HTML root has exactly two literal
+`data-sub2api-helper-native` markers; JSON public settings has zero:
+
+```bash
+curl -fsS -H 'Accept: text/html' \
+  https://token.72602.space/ | grep -o 'data-sub2api-helper-native' | wc -l
+curl -fsS -H 'Accept: application/json' \
+  https://token.72602.space/api/v1/settings/public \
+  | grep -o 'data-sub2api-helper-native' | wc -l
+```
+
+Production route owners are `/` → `sub2api-web:80`, all 39 explicit
+non-root API/model paths → `sub2api:8080`, and `/_helper` →
+`sub2api-helper:8080`.
 
 #### Historical preflight and configuration
 

@@ -7,8 +7,8 @@ description = "Sub2API pre-upgrade backup and recovery runbook"
 
 - Database: PostgreSQL (`database/postgresql-0`), DB/user `sub2api`
 - Git source: `manifests/sub2api-argocd.yaml`, owned by `argocd/ops-docs`
-- Current release: OCI chart `0.1.32`, application `0.2.27`
-- Application image: `ghcr.io/wei-shaw/sub2api@sha256:c32fdbf401c265a626a8131cd1db08202dfc30785e05891896ac4f798441148d`
+- Current release: OCI chart `0.1.33`, application `0.2.28`
+- Application image: `ghcr.io/wei-shaw/sub2api@sha256:411412a99dc35c75b3f6269d156f1ac4dcc9b3efe5a106bc3acbf747490dd04b`
 - Runtime data: `application/sub2api-data`, `10Gi`, `local-path`, `RWO`
 - Redis data: `8Gi`, `local-path`, `RWO`; AOF is enabled
 - Runtime Secrets: `application/sub2api-auth`,
@@ -676,6 +676,45 @@ sha256sum -c "$BACKUP_DIR/SHA256SUMS"
   `d9ba7e6e517ce45df0836097c86b7bee146d82ef` to chart `0.1.31`; database
   recovery requires an isolated restore followed by a deliberate configuration
   switch.
+
+### Verified upgrade: 2026-12-08 (chart 0.1.33 / application 0.2.28)
+
+- Backup directory: `/home/aaron/Ops/backups/sub2api/upgrade-20261208T014615Z`
+  (outside the repository; directory mode `700`, files mode `600`). Only the
+  `sub2api` database and mounted `/app/data` were backed up; Redis was
+  intentionally not backed up. `sub2api.dump` was 97,829,563 bytes (SHA-256
+  `70e87bcc292454f339d297475f97e8918f86f5d12345259f73733413873d8267`), and
+  `sub2api-data.tgz` was 5,144,801 bytes (SHA-256
+  `4b1b7d8aed18b1ba8e9f1c7390b0a1bf733c0ad1610024cbb3913e475d5ffd5d`).
+  `pg_restore --list` returned 1,259 entries, the tar listing returned 10
+  entries, and all seven checksummed files passed.
+- Upstream `v0.2.28` was released at `2026-12-07T09:49:17Z`. Mirror PR #24
+  merged as `e2623981e56f1f8b0f34b0f9cc588e73bae9ada8`; Chart CI, Mirror CI,
+  Publish, and Pages succeeded. An independent anonymous Helm OCI pull and
+  Pages download matched package SHA-256
+  `20385b5dda257ecdd972056345255ecab1c52ae01af26e20e8512e7bdf6f511e`;
+  OCI manifest digest:
+  `sha256:9748c44d19df1010d8629ffbe3b5cbbe89d2286d6fe1f4ca8622fe88e2522440`.
+  GitOps commit `7e6e5fe140b0a4e8ce19c6403d7d17c808cc7d45` changed only
+  `targetRevision` from `0.1.32` to `0.1.33`.
+- Both Applications were `Synced/Healthy`, operations `Succeeded`. Deployment
+  rollout was 1/1; the Ready Pod had 0 restarts and its image ID matched Linux
+  amd64 image
+  `ghcr.io/wei-shaw/sub2api@sha256:411412a99dc35c75b3f6269d156f1ac4dcc9b3efe5a106bc3acbf747490dd04b`.
+  Service endpoint `10.42.0.109:8080` returned `{"status":"ok"}` from internal
+  `/health`. Redis was 1/1 ready with a ready endpoint and Bound PVC; it had
+  two prior restarts. Public settings reported app `0.2.28`, and public
+  `/health` returned HTTP 200 without a version field.
+- Migration `243_ollama_cloud_channel_monitor_provider.sql` idempotently extends
+  the two channel-monitor provider CHECK constraints to include `ollama_cloud`;
+  it contains no DML. No other migration was added between app `0.2.27` and
+  `0.2.28`. Chat Completions forwarded to Anthropic API Key now defaults to
+  prompt caching through `cache_control`, which can change billable cached
+  tokens; clients can disable it with `cache_control: false` or `null`.
+- Deployment rollback is a new Git revert of
+  `7e6e5fe140b0a4e8ce19c6403d7d17c808cc7d45` to chart `0.1.32`. Migrations are
+  forward-only; database recovery requires restoring this backup into an
+  isolated database followed by a deliberate configuration switch.
 
 ### Restore PostgreSQL Safely
 
