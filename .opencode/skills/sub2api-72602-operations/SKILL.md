@@ -56,6 +56,23 @@ After the mirror chart is published and anonymously verified:
 7. Update the Sub2API runbook with the verified release, backup location, Git commit, rollback, and verification facts. Do not invent migration details.
 8. Stop after verification. Do not add unrelated service work.
 
+### Helper Integration
+
+The production Helper UI is a separate workload. Its Deployment and Service
+are rendered through this Application's `extraDeploy` values, its data is on
+the independent `sub2api-helper-data` PVC, and its `/_helper` route is managed
+by a separate Ingress. Preserve those resources during chart upgrades.
+
+After a Sub2API upgrade, verify the Helper Deployment and PVC remain healthy,
+`/_helper/healthz` succeeds, and the public browser document contains the
+expected Helper injection markers. Request `/` with `Accept: text/html` to
+exercise that route; requests without an HTML `Accept` value use the original
+Sub2API page. Request public settings with `Accept: application/json` and
+confirm it has no `data-sub2api-helper-native` injection marker. Keep `/` on
+`sub2api-web` and API/model paths direct to `sub2api`. The production
+`session_binding_enabled` setting is unverified; native Helper admin actions
+must continue to fail closed when it is true or unknown.
+
 ## Boundaries
 
 - Internal admin endpoint: `http://sub2api.application.svc.cluster.local:8080`.

@@ -24,7 +24,7 @@ const SAFE_READ_PATHS = [
 const MODEL_CONTROL_GUIDANCE = {
   exact_model_rpm: {
     supported: false,
-    explanation: "Sub2API v0.1.168 has no admin-configurable per-model RPM limit. RPM is scoped to a user, group, or user-group override."
+    explanation: "Sub2API has no admin-configurable per-model RPM limit. RPM is scoped to a user, group, or user-group override."
   },
   user_rpm: {
     method: "PUT",
@@ -118,7 +118,7 @@ const TOOLS = [
   },
   {
     name: "model_control_options",
-    description: "Explain the supported rate-limit scopes and safe ways to make a model temporarily unavailable in Sub2API v0.1.168.",
+    description: "Explain the supported rate-limit scopes and safe ways to make a model temporarily unavailable in Sub2API.",
     inputSchema: objectSchema({})
   }
 ]
