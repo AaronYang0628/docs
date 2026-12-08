@@ -38,7 +38,7 @@ spec:
   source:
     repoURL: ghcr.io/aaronyang0628/helm-chart-mirror
     chart: sub2api
-    targetRevision: 0.1.32
+    targetRevision: 0.1.33
     helm:
       values: |
         extraDeploy:
