@@ -435,15 +435,15 @@ unset SUB2API_API_TOKEN MODEL_ID
 ### Sub2API Helper
 
 The current Helper image is
-`ghcr.io/aaronyang0628/sub2api-helper:sha-ea2b86ff7f3566750a1c5751b6e5f6bce5fc296e`.
+`ghcr.io/aaronyang0628/sub2api-helper:sha-a48b1c4326309e226d6f63fc1fb424425f525ca8`.
 Its OCI index/runtime digest is
-`sha256:219eb7461ba7a7faf6240b700729b9676aedd645ff1b10fa8e5ce8628cef7d08`;
+`sha256:a0c464bbac83fbdef489ca149fc8a7e3f263279a4f007e0d390a69e8897aa659`;
 the Linux amd64 child manifest is
-`sha256:3d1d2525144e2b24227d9a2f90398b3c572e4afa5a8c17ca0cead87a6bf974de`.
-The Pod imageID reports the index digest; the amd64 node's local CRI image
-config digest matches the child manifest. The Deployment is 1/1, its Pod is
-Ready with 0 restarts, and its PVC is Bound. Internal and public Helper health
-return HTTP 200, status `ok`, version `0.2.27`.
+`sha256:c1d5875154d18264ca8c53b66ad261ec4e4581946dee3597bb194faa312818a2`.
+The Pod imageID reports the index digest, and the amd64 node's index contains
+the listed child manifest. The Deployment is 1/1, its Pod is Ready with 0
+restarts, and its PVC is Bound and mounted at `/data`. Internal and public
+Helper health return HTTP 200, status `ok`, version `0.2.27`.
 
 Check browser injection and public settings with their expected `Accept`
 headers. The HTML root has exactly two literal
@@ -780,6 +780,51 @@ public downtime duration was captured. To roll back configuration, revert
 `e53f961ec8c9ad307988b92ea5271f64e9bf6c1c`. Preserve the migrated current PVC;
 restore this backup into a separate copy for old-image recovery. Never run the
 old image against migrated data and never delete the existing PVC.
+
+#### Verified Helper deployment: 2026-12-09
+
+Source commit `a48b1c4326309e226d6f63fc1fb424425f525ca8` adds enabled-schedule
+status cues for accounts and optional per-gallery-config maximum output tokens.
+Existing configurations retain an effective `8192`; blank values in new
+configurations send no explicit output budget. The diff adds no SQLite DDL.
+Test, build, publish, release, and Pages checks succeeded. GitOps commit
+`1c649355c200f95a35cb3704d73fd0096425349e` changed only the Helper image from
+`ghcr.io/aaronyang0628/sub2api-helper:sha-ea2b86ff7f3566750a1c5751b6e5f6bce5fc296e`
+to
+`ghcr.io/aaronyang0628/sub2api-helper:sha-a48b1c4326309e226d6f63fc1fb424425f525ca8`.
+The new OCI index digest is
+`sha256:a0c464bbac83fbdef489ca149fc8a7e3f263279a4f007e0d390a69e8897aa659`;
+its Linux amd64 child manifest is
+`sha256:c1d5875154d18264ca8c53b66ad261ec4e4581946dee3597bb194faa312818a2`.
+
+The protected pre-upgrade archive
+`/home/aaron/Ops/backups/sub2api-helper/preupgrade-20261209T073056Z.tar`
+was 9,052,160 bytes, mode `600`, SHA-256
+`f1a6020ff3f3f4991db1350acce90e97abe3827a4fb179c350c9f31d6ae20c93`.
+SQLite online backup integrity returned `ok`, and the matching `helper.db.key`
+was present. Before the snapshot and final pre-push check there were no running
+jobs, unfinished runs or rounds, or active benchmarks.
+
+`ops-docs` observed the GitOps commit as `Synced/Healthy`, operation
+`Succeeded` at `08:02:38Z`; child `sub2api` was `Synced/Healthy` on chart
+`0.1.33`, operation `Succeeded`. The Helper Deployment was 1/1 available; its
+Pod was Ready with 0 restarts. PVC `application/sub2api-helper-data` remained
+Bound and mounted at `/data` with the same UID
+`6dd012fb-4986-4a4b-9b49-daf25dfbc2bc`; the ready endpoint was
+`10.42.0.118`. Internal and public `/_helper/healthz` returned HTTP 200,
+`ok`, version `0.2.27`. Public HTML root had exactly two Helper markers,
+public settings JSON had zero; `/api/v1/settings/public` and `/health` returned
+HTTP 200, unauthenticated `/v1/models` returned 401, and the new
+`/_helper/static/gallery-admin.js` returned HTTP 200 with the budget UI.
+The post-rollout aggregate scan found no gallery-related error or failure lines
+since `08:00:37Z`.
+
+During `Recreate`, there was no Ready Helper replica from `08:00:16Z` to
+`08:00:37Z` (about 21 seconds), including one startup readiness
+connection-refused event at `08:00:36Z`; public downtime duration was not
+measured. For rollback, retain the current migrated PVC and restore the
+pre-upgrade archive to a separate copy for old-image recovery. Never delete the
+PVC or run the old image against data that may have changed under the new image.
 
 Git commit `f938da3` adds the separate Git-owned
 `manifests/sub2api-helper-ingress.yaml`, included by
