@@ -4,8 +4,6 @@ namespace: magpie
 resources:
   - namespace.yaml
   - configmap.yaml
-  - magpie-upstream-service.yaml
-  - magpie-upstream-endpointslice.yaml
   - deployment.yaml
   - service.yaml
   - ingress.yaml

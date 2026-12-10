@@ -10,8 +10,8 @@ Operate the password-protected public route to the Magpie web UI running on
 - Kubernetes namespace: `magpie`.
 - Public hostname: `magpie.72602.space`, A record to `47.110.67.161`.
 - Ingress class and certificate issuer: `nginx` and `lets-encrypt`.
-- The selectorless `magpie-upstream` Service and EndpointSlice route to
-  `192.168.0.25:3430`.
+- The NGINX proxy connects to `192.168.0.25:3430`, which is reachable from
+  the cluster.
 - NGINX Basic Auth protects all public application paths. The `magpie-auth`
   Secret contains only the bcrypt password hash. `magpie-upstream` contains
   the Magpie web key.
@@ -20,8 +20,8 @@ Operate the password-protected public route to the Magpie web UI running on
 
 1. Check `ops-docs` sync and health, then inspect the `magpie` Ingress,
    Services, EndpointSlices, Deployment, Certificate, and Pod health.
-2. Confirm the EndpointSlice address is `192.168.0.25` and the upstream is
-   reachable from the cluster.
+2. Confirm the upstream address is `192.168.0.25:3430` and remains reachable
+   from the cluster.
 3. Verify the HTTPS route prompts for authentication, rejects unauthenticated
    requests, and loads the UI after successful sign-in. Never print the
    `magpie-auth` or `magpie-upstream` Secret contents.
