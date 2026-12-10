@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: magpie
+  labels:
+    app.kubernetes.io/name: magpie
+    app.kubernetes.io/part-of: magpie-public-web

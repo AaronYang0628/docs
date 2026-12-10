@@ -13,6 +13,7 @@ operations without loading the matching service skill first.
 
 | Service | Skill | Namespace |
 |---|---|---|
+| magpie public web gateway | `magpie-72602-operations` | `magpie` |
 | argocd | `argocd-72602-operations` | `argocd` |
 | cert-manager | `cert-manager-72602-operations` | `basic-components` |
 | charge-spot-quest | `charge-spot-quest-72602-operations` | `charge-spot` |

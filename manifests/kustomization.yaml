@@ -11,6 +11,7 @@ resources:
   - ingress-port.yaml
   - job.yaml
   - mailu-argocd.yaml
+  - magpie
   - minio-argocd.yaml
   - n8n-argocd.yaml
   - ops-agent-argocd.yaml
