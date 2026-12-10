@@ -435,12 +435,12 @@ unset SUB2API_API_TOKEN MODEL_ID
 ### Sub2API Helper
 
 The current Helper image is
-`ghcr.io/aaronyang0628/sub2api-helper:sha-182b85ab60c83ab64e3045baa9582b8b90702ff6`
-(GitOps commit `53df97567b324a4c783e54743f79c276315a60c0`). Its verified OCI
+`ghcr.io/aaronyang0628/sub2api-helper:sha-fc20716c2320c87fd37543ffb083d05534e041d2`
+(GitOps commit `1fc40ae795647dcdd9a5e5b28320c9ce9edae00a`). Its verified OCI
 index digest is
-`sha256:f1797021367e349da82f662d4c322e341622b225da5458b6234348ac74c0de73`;
+`sha256:16a8a1f6faa541af06496d0c0d4421e7371d7190cbc07b3f13b93a3becff9ed2`;
 the Linux amd64 child manifest is
-`sha256:91918b1d669ee720275c066947966c3c41861075a6e0136334113e8b651a73dd`.
+`sha256:8dd70a0e6e14a68aeacf652e91d02ef46b5b3ba854e5e6ecb7c1c35cfc8be5e8`.
 The Sub2API chart remains `0.1.33`.
 
 Check browser injection and public settings with their expected `Accept`
@@ -867,6 +867,54 @@ current Helper data and pair the previous image only with a restored copy of the
 verified pre-upgrade archive above. Never run the previous image against
 potentially migrated data; follow the
 [upstream Helper recovery guidance](https://github.com/AaronYang0628/sub2api-helper/blob/182b85ab60c83ab64e3045baa9582b8b90702ff6/docs/deployment.md#升级与回滚).
+
+#### Verified Helper deployment: 2026-12-10 06:07Z
+
+GitOps commit `1fc40ae795647dcdd9a5e5b28320c9ce9edae00a` changed only the Helper
+image from
+`ghcr.io/aaronyang0628/sub2api-helper:sha-182b85ab60c83ab64e3045baa9582b8b90702ff6`
+to
+`ghcr.io/aaronyang0628/sub2api-helper:sha-fc20716c2320c87fd37543ffb083d05534e041d2`.
+Test and build run `48482237203` and aligned release run `48483139000` succeeded.
+The verified OCI index digest is
+`sha256:16a8a1f6faa541af06496d0c0d4421e7371d7190cbc07b3f13b93a3becff9ed2`,
+with amd64 manifest
+`sha256:8dd70a0e6e14a68aeacf652e91d02ef46b5b3ba854e5e6ecb7c1c35cfc8be5e8`.
+The Sub2API chart remains `0.1.33`.
+
+This build adds mail history and per-user mail marks through forward-only
+`CREATE TABLE IF NOT EXISTS` migrations for `mail_history` and
+`mail_user_marks`, plus model supplement provenance in the catalog footnote.
+The protected pre-upgrade archive
+`/home/aaron/Ops/backups/sub2api-helper/preupgrade-20261210T060534Z.tar`
+was mode `600`, 11,161,600 bytes, SHA-256
+`68c954eeddf1e05e0d452265611ffba0f0ad0d44950f0c774d7340907d9921ee`.
+SQLite integrity passed, the matching key is included, and running counts were
+zero.
+
+By `06:11:58Z`, Argo CD `ops-docs` and `sub2api` were `Synced/Healthy` on the
+deployment commit and chart `0.1.33`, respectively. Helper Pod
+`sub2api-helper-5b7f68bd87-82lcw` was Ready 1/1 with zero restarts and reported
+the verified OCI index digest. The existing PVC remained Bound and Service
+endpoint `10.42.0.132:8080` returned HTTP 200 with SQLite `quick_check` `ok`;
+the `mail_history` and `mail_user_marks` tables were present. Main Sub2API
+served from Pod UID `d26f5a54-486f-404d-9fc1-658fcf655161`, and its dedicated
+Redis was Ready 1/1.
+
+Public `/health`, `/_helper/healthz`, and `/_helper/setup` returned HTTP 200 at
+`06:10:55Z`, with Helper version `0.2.27`. The native bundle, native CSS,
+`app.js`, and `operations-view.js` matched SHA-256 hashes derived from source,
+and unauthenticated portal, admin, and Key guide routes returned 401. During
+`Recreate`, four Helper health samples returned 503 from `06:10:47Z` through
+`06:10:56Z` and recovered at `06:10:59Z`. All 80 main `/health` samples through
+`06:11:32Z` returned 200.
+
+For configuration rollback, create a Git revert of
+`1fc40ae795647dcdd9a5e5b28320c9ce9edae00a`. Data recovery requires preserving
+the current Helper data and pairing the previous image with a restored copy of
+the matching pre-upgrade archive above. Never run the previous image against
+potentially migrated data; follow the
+[upstream Helper recovery guidance](https://github.com/AaronYang0628/sub2api-helper/blob/fc20716c2320c87fd37543ffb083d05534e041d2/docs/deployment.md#升级与回滚).
 
 Git commit `f938da3` adds the separate Git-owned
 `manifests/sub2api-helper-ingress.yaml`, included by
