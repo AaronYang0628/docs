@@ -435,12 +435,12 @@ unset SUB2API_API_TOKEN MODEL_ID
 ### Sub2API Helper
 
 The current Helper image is
-`ghcr.io/aaronyang0628/sub2api-helper:sha-03b15a38dad0ace23e38f24a10a302a5f4aadfbf`
-(GitOps commit `f5714706f40de637ce91eb882666dee4f89aa49d`). Its verified OCI
+`ghcr.io/aaronyang0628/sub2api-helper:sha-c900a55903df932ea05076a32be7eb1d533adb12`
+(GitOps commit `6f9976caa12df8eb3391d9a7ad6eae0a73caefec`). Its verified OCI
 index digest is
-`sha256:94c06bd566d0f3e9d1b727ba70aecda6d23dfa655fd670d1ce70adec8e894c90`;
+`sha256:c176d7a25a759d7bf6b53f821be53394be51a8dcd3e74022e0ac8fea8d30e275`;
 the Linux amd64 child manifest is
-`sha256:06992f42f6d21f2391cc0b5305bbd743c076c4c19eaac504c40f014e12f5fbbc`.
+`sha256:8877c497804886947b1f490b0829dcb74c8399cd6c866f3e217926c7f842638b`.
 The Sub2API chart remains `0.1.33`.
 
 Check browser injection and public settings with their expected `Accept`
@@ -1010,6 +1010,53 @@ the current Helper data and pairing the previous image with a restored copy of
 the matching pre-upgrade archive above. Never run the previous image against
 potentially migrated data; follow the
 [upstream Helper recovery guidance](https://github.com/AaronYang0628/sub2api-helper/blob/03b15a38dad0ace23e38f24a10a302a5f4aadfbf/docs/deployment.md#升级与回滚).
+
+#### Verified Helper deployment: 2026-12-11 07:05Z
+
+GitOps commit `6f9976caa12df8eb3391d9a7ad6eae0a73caefec` changed only the Helper
+image from
+`ghcr.io/aaronyang0628/sub2api-helper:sha-03b15a38dad0ace23e38f24a10a302a5f4aadfbf`
+to
+`ghcr.io/aaronyang0628/sub2api-helper:sha-c900a55903df932ea05076a32be7eb1d533adb12`.
+CI Test and build run `48729672575` and aligned release run `48730640258`
+succeeded. The verified OCI index digest is
+`sha256:c176d7a25a759d7bf6b53f821be53394be51a8dcd3e74022e0ac8fea8d30e275`,
+with amd64 manifest
+`sha256:8877c497804886947b1f490b0829dcb74c8399cd6c866f3e217926c7f842638b`.
+The Sub2API chart remains `0.1.33`.
+
+This build tints user rows for manual template mail and adds a tint rule for
+balances below usage. The forward-only `CREATE TABLE IF NOT EXISTS` migration
+creates `mail_user_tones`. The protected pre-upgrade archive
+`/home/aaron/Ops/backups/sub2api-helper/preupgrade-20261211T070313Z.tar`
+was mode `600`, 11,182,080 bytes, SHA-256
+`9c1493f4e3b145ffd6a8e1c8fa9c8a1d381147a8b8ba24d485a7b504eb7fba43`.
+SQLite integrity passed, the matching key is included, and running counts were
+zero.
+
+By `07:08:16Z`, Argo CD `ops-docs` and `sub2api` were `Synced/Healthy` on the
+deployment commit and chart `0.1.33`, respectively. Helper Pod
+`sub2api-helper-5568c5d5d8-mt8z9` was Ready 1/1 with zero restarts and reported
+the verified OCI index digest. The existing PVC remained Bound and Service
+endpoint `10.42.0.138:8080` returned HTTP 200 with SQLite `quick_check` `ok`.
+The `mail_history`, `mail_user_marks`, `mail_user_clears`, and `mail_user_tones`
+tables were present. Main Sub2API served from Pod UID
+`d26f5a54-486f-404d-9fc1-658fcf655161`, and its dedicated Redis was Ready 1/1.
+
+Public `/health`, `/_helper/healthz`, and `/_helper/setup` returned HTTP 200 at
+`07:07:01Z`, with Helper version `0.2.27`. `app.js`, the native bundle, native
+CSS, and `style.css` matched SHA-256 hashes derived from source, and
+unauthenticated portal, admin, and Key guide routes returned 401. During
+`Recreate`, Helper health returned one 502 and one 503 at `07:06:54Z` and
+`07:06:57Z`, then recovered at `07:07:00Z`. All 43 main `/health` samples
+through `07:07:30Z` returned 200.
+
+For configuration rollback, create a Git revert of
+`6f9976caa12df8eb3391d9a7ad6eae0a73caefec`. Data recovery requires preserving
+the current Helper data and pairing the previous image with a restored copy of
+the matching pre-upgrade archive above. Never run the previous image against
+potentially migrated data; follow the
+[upstream Helper recovery guidance](https://github.com/AaronYang0628/sub2api-helper/blob/c900a55903df932ea05076a32be7eb1d533adb12/docs/deployment.md#升级与回滚).
 
 Git commit `f938da3` adds the separate Git-owned
 `manifests/sub2api-helper-ingress.yaml`, included by
