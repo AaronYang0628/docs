@@ -435,12 +435,12 @@ unset SUB2API_API_TOKEN MODEL_ID
 ### Sub2API Helper
 
 The current Helper image is
-`ghcr.io/aaronyang0628/sub2api-helper:sha-2b3298d1e0087fffae8312963021700b4a91f816`
-(GitOps commit `8a4332592504ae524c6967e35186486e128be28d`). Its verified OCI
+`ghcr.io/aaronyang0628/sub2api-helper:sha-03b15a38dad0ace23e38f24a10a302a5f4aadfbf`
+(GitOps commit `f5714706f40de637ce91eb882666dee4f89aa49d`). Its verified OCI
 index digest is
-`sha256:840194fa3605af335826dcd2d380b6cc5e239d53905759531bfe8ae01ebec230`;
+`sha256:94c06bd566d0f3e9d1b727ba70aecda6d23dfa655fd670d1ce70adec8e894c90`;
 the Linux amd64 child manifest is
-`sha256:3304a2fe1f9b0c72bc44ad8fc998f5e35734bf2c299734a0d89fb70d81fd11f3`.
+`sha256:06992f42f6d21f2391cc0b5305bbd743c076c4c19eaac504c40f014e12f5fbbc`.
 The Sub2API chart remains `0.1.33`.
 
 Check browser injection and public settings with their expected `Accept`
@@ -961,6 +961,55 @@ the current Helper data and pairing the previous image with a restored copy of
 the matching pre-upgrade archive above. Never run the previous image against
 potentially migrated data; follow the
 [upstream Helper recovery guidance](https://github.com/AaronYang0628/sub2api-helper/blob/2b3298d1e0087fffae8312963021700b4a91f816/docs/deployment.md#升级与回滚).
+
+#### Verified Helper deployment: 2026-12-11 03:57Z
+
+GitOps commit `f5714706f40de637ce91eb882666dee4f89aa49d` changed only the Helper
+image from
+`ghcr.io/aaronyang0628/sub2api-helper:sha-2b3298d1e0087fffae8312963021700b4a91f816`
+to
+`ghcr.io/aaronyang0628/sub2api-helper:sha-03b15a38dad0ace23e38f24a10a302a5f4aadfbf`.
+CI Test and build run `48706405257` and aligned release run `48707300861`
+succeeded. The verified OCI index digest is
+`sha256:94c06bd566d0f3e9d1b727ba70aecda6d23dfa655fd670d1ce70adec8e894c90`,
+with amd64 manifest
+`sha256:06992f42f6d21f2391cc0b5305bbd743c076c4c19eaac504c40f014e12f5fbbc`.
+The Sub2API chart remains `0.1.33`.
+
+This build adds a clear-marks action for users shown as reminded. The
+forward-only `CREATE TABLE IF NOT EXISTS` migration creates
+`mail_user_clears`; clearing deletes that user's `mail_user_marks` rows.
+The protected pre-upgrade archive
+`/home/aaron/Ops/backups/sub2api-helper/preupgrade-20261211T035546Z.tar`
+was mode `600`, 11,182,080 bytes, SHA-256
+`c6ccc1bf4c92a09cb4b42212689d23633790c5bc00e703f20f5fb6b8c2881770`.
+SQLite integrity passed and the matching key is included. A 12-item gallery
+round finished successfully at `03:54:54Z` before the snapshot; the consistent
+read then showed zero running jobs.
+
+By `04:00:50Z`, Argo CD `ops-docs` and `sub2api` were `Synced/Healthy` on the
+deployment commit and chart `0.1.33`, respectively. Helper Pod
+`sub2api-helper-67b7898846-mwncg` was Ready 1/1 with zero restarts and reported
+the verified OCI index digest. The existing PVC remained Bound and Service
+endpoint `10.42.0.136:8080` returned HTTP 200 with SQLite `quick_check` `ok`;
+the mail history, marks, and clears tables were present. Main Sub2API served
+from Pod UID `d26f5a54-486f-404d-9fc1-658fcf655161`, and its dedicated Redis was
+Ready 1/1.
+
+Public `/health`, `/_helper/healthz`, and `/_helper/setup` returned HTTP 200 at
+`04:00:23Z`, with Helper version `0.2.27`. `app.js`, the native bundle, native
+CSS, and `style.css` matched SHA-256 hashes derived from source, and
+unauthenticated portal, admin, and Key guide routes returned 401. During
+`Recreate`, four Helper health samples returned 503 from `04:00:13Z` through
+`04:00:22Z` and recovered at `04:00:25Z`. All 67 main `/health` samples through
+`04:00:55Z` returned 200.
+
+For configuration rollback, create a Git revert of
+`f5714706f40de637ce91eb882666dee4f89aa49d`. Data recovery requires preserving
+the current Helper data and pairing the previous image with a restored copy of
+the matching pre-upgrade archive above. Never run the previous image against
+potentially migrated data; follow the
+[upstream Helper recovery guidance](https://github.com/AaronYang0628/sub2api-helper/blob/03b15a38dad0ace23e38f24a10a302a5f4aadfbf/docs/deployment.md#升级与回滚).
 
 Git commit `f938da3` adds the separate Git-owned
 `manifests/sub2api-helper-ingress.yaml`, included by
