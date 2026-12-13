@@ -22,8 +22,8 @@ kubectl -n application get pods,svc,ingress,pvc
 kubectl -n application get certificate,certificaterequest,order,challenge
 ```
 
-The expected values are OCI chart `0.1.33`, application `0.2.28`, image
-`ghcr.io/wei-shaw/sub2api@sha256:411412a99dc35c75b3f6269d156f1ac4dcc9b3efe5a106bc3acbf747490dd04b`
+The expected values are OCI chart `0.1.34`, application `0.2.29`, image
+`ghcr.io/wei-shaw/sub2api@sha256:8641095eef157a8e934d7bcb2c92e26c182c851c87f6e18dbf955e536248bf10`
 (Linux amd64),
 namespace `application`, and host
 `token.72602.space`. The application PVC is `10Gi`; the Redis PVC is `8Gi`
@@ -114,6 +114,37 @@ To roll back deployment configuration, create a new Git revert of
 the parent and child Applications. Migrations are forward-only; database
 recovery requires restoring the backup into an isolated database followed by a
 deliberate configuration switch.
+
+### Verified upgrade: 2026-12-13 (chart 0.1.34 / app 0.2.29)
+
+Upstream `v0.2.29` was published on `2026-12-12`. It adds GPT-6.3 Astra
+support, an OpenAI API Key custom-relay service-tier billing setting, and OAuth
+quota-reset window options. Source comparison `v0.2.28..v0.2.29` changed 88
+files and added no SQL migration files; no specific migration is asserted.
+Mirror PR #25 merged as `f3f6f2638e577fa87277881155020dada1a36d5e`. The update
+workflow, chart and Mirror consistency CI, merge push CI, Publish, and Pages
+workflows succeeded. The chart OCI digest is
+`sha256:82d72805ffbd15fb4c0aaa55aae38b2b0274adf97832c858712c5db2b714b2f4`;
+an independent anonymous pull matched package SHA-256
+`54cdef6c92bf97416aee9fbe21a548704f1edb838160fa4101b0e3db8472d8dd`. GitOps
+commit `8c1ddc4e564b72b457db06a28aa015163964b750` changed only
+`targetRevision` from `0.1.33` to `0.1.34`. Backup details and artifact hashes
+are recorded in [Backup & Restore](../backup/).
+
+Both `ops-docs` and `sub2api` were `Synced/Healthy` with successful operations.
+The Deployment completed 1/1 with Pod `sub2api-d8cbc869c-kvmkn`, 0 restarts,
+and the expected Linux amd64 image digest. The replacement became Ready before
+the old Pod was removed; no continuous public sampling was performed during
+rollout. Internal and public `/health` returned HTTP 200 `ok`; public settings
+reported version `0.2.29`. Redis remained 1/1 Ready and the application and
+Redis PVCs remained Bound with their existing UIDs. The Helper was unchanged
+and remained healthy at version `0.2.27`; its public HTML root had exactly two
+Helper injection markers and JSON settings had none.
+
+Deployment rollback is a new Git revert to chart `0.1.33`. Migrations are
+forward-only: never run the old application against a migrated live database.
+For database recovery, restore the backup into an isolated database and
+deliberately switch configuration.
 
 <p> <b>1.back up</b> PostgreSQL before changing chart or image values </p>
 
@@ -441,7 +472,7 @@ index digest is
 `sha256:c176d7a25a759d7bf6b53f821be53394be51a8dcd3e74022e0ac8fea8d30e275`;
 the Linux amd64 child manifest is
 `sha256:8877c497804886947b1f490b0829dcb74c8399cd6c866f3e217926c7f842638b`.
-The Sub2API chart remains `0.1.33`.
+The Sub2API chart is currently `0.1.34`.
 
 Check browser injection and public settings with their expected `Accept`
 headers. The HTML root has exactly two literal

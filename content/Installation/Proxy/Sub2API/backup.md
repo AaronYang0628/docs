@@ -7,8 +7,8 @@ description = "Sub2API pre-upgrade backup and recovery runbook"
 
 - Database: PostgreSQL (`database/postgresql-0`), DB/user `sub2api`
 - Git source: `manifests/sub2api-argocd.yaml`, owned by `argocd/ops-docs`
-- Current release: OCI chart `0.1.33`, application `0.2.28`
-- Application image: `ghcr.io/wei-shaw/sub2api@sha256:411412a99dc35c75b3f6269d156f1ac4dcc9b3efe5a106bc3acbf747490dd04b`
+- Current release: OCI chart `0.1.34`, application `0.2.29`
+- Application image: `ghcr.io/wei-shaw/sub2api@sha256:8641095eef157a8e934d7bcb2c92e26c182c851c87f6e18dbf955e536248bf10`
 - Runtime data: `application/sub2api-data`, `10Gi`, `local-path`, `RWO`
 - Redis data: `8Gi`, `local-path`, `RWO`; AOF is enabled
 - Runtime Secrets: `application/sub2api-auth`,
@@ -715,6 +715,48 @@ sha256sum -c "$BACKUP_DIR/SHA256SUMS"
   `7e6e5fe140b0a4e8ce19c6403d7d17c808cc7d45` to chart `0.1.32`. Migrations are
   forward-only; database recovery requires restoring this backup into an
   isolated database followed by a deliberate configuration switch.
+
+### Verified upgrade: 2026-12-13 (chart 0.1.34 / application 0.2.29)
+
+- Backup directory: `/home/aaron/Ops/backups/sub2api/upgrade-20261213T000734Z`
+  (outside the repository; directory mode `700`, data and metadata files mode
+  `600`). Scope was the PostgreSQL `sub2api` database and mounted
+  `application/sub2api-data` at `/app/data`; Redis was not backed up and no
+  Secret values were captured. The pre-upgrade Git revision was
+  `00d6dfbe7429e69b1cb2dab3ed7ff8f42b1d32f2`; the application PVC remained
+  Bound with UID `2e1ee8e1-866b-44eb-a8d9-40e9a43884b7`.
+- `sub2api.dump` was 102,429,495 bytes (SHA-256
+  `5b8580981d3da532a3a504f03610202b0c9e2cd7356532c4364c570f623d6aee`).
+  `pg_restore --list` succeeded inside the PostgreSQL Pod with 1,259 entries
+  after the initial client-side `kubectl exec` stream timed out; the temporary
+  Pod copy was removed. `sub2api-data.tgz` was 5,172,125 bytes (SHA-256
+  `3f0291bf4e445e096d1d76d5de2175f7d5ac681fe8e152639e1b49830e7bc285`); its
+  archive listing contained 11 entries. `SHA256SUMS` verification passed for
+  all seven artifact, metadata, and listing entries.
+- Upstream `v0.2.29` was published `2026-12-12`. Mirror PR #25 merged as
+  `f3f6f2638e577fa87277881155020dada1a36d5e`; update workflow run `48982500311`,
+  chart CI and Mirror consistency CI, merge push runs `48983164530` and
+  `48983164466`, Publish run `48983165168`, and Pages run `48983164507`
+  succeeded. Chart `0.1.34` / app `0.2.29` OCI digest:
+  `sha256:82d72805ffbd15fb4c0aaa55aae38b2b0274adf97832c858712c5db2b714b2f4`.
+  An independent anonymous chart pull matched package SHA-256
+  `54cdef6c92bf97416aee9fbe21a548704f1edb838160fa4101b0e3db8472d8dd`.
+  GitOps commit `8c1ddc4e564b72b457db06a28aa015163964b750` changed only
+  `targetRevision` from `0.1.33` to `0.1.34`.
+- Parent and child ArgoCD Applications were `Synced/Healthy`, with successful
+  operations. Deployment rollout completed 1/1; Pod
+  `sub2api-d8cbc869c-kvmkn` had 0 restarts and matched Linux amd64 image
+  `ghcr.io/wei-shaw/sub2api@sha256:8641095eef157a8e934d7bcb2c92e26c182c851c87f6e18dbf955e536248bf10`.
+  Internal and public `/health` returned HTTP 200 `ok`; public settings
+  reported version `0.2.29`. Redis remained 1/1 Ready; its PVC remained Bound
+  with UID `705fe56f-469d-4ae8-8b47-43a66a16beb4`. The Helper remained
+  unchanged and healthy at version `0.2.27`. The application uses automatic
+  forward-only migrations; the source diff added no SQL migration files, and
+  no specific migration is asserted.
+- Deployment rollback is a new Git revert to chart `0.1.33`. Never run the old
+  application against a database after a forward-only migration. Restore this
+  backup into an isolated database and deliberately switch configuration for
+  database recovery.
 
 ### Restore PostgreSQL Safely
 
