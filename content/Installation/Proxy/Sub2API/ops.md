@@ -466,12 +466,12 @@ unset SUB2API_API_TOKEN MODEL_ID
 ### Sub2API Helper
 
 The current Helper image is
-`ghcr.io/aaronyang0628/sub2api-helper:sha-945439e9b725ea201eb138f03504ac0c3b85c536`
-(GitOps commit `f5e359bee28a236ea295836d9e5503c39b99a335`). Its verified OCI
+`ghcr.io/aaronyang0628/sub2api-helper:sha-e174eafebfe2454c0fd4a9f37fa51a113d53e0ea`
+(GitOps commit `9315143cc18a809ae93a5a3fe12084ef9829452b`). Its verified OCI
 index digest is
-`sha256:71f7845f49610b211c42c4df74fab133637ff1b47215f8c7f38ed2545657111b`;
+`sha256:02b8fa74dcef282a34073c1cd2cca39fc273897dc79f804519e9a5dba349ef43`;
 the Linux amd64 child manifest is
-`sha256:c75df414a037ef895ba3cb9fb5cc742c3e0a4cc7831e39fd677f86801601270a`.
+`sha256:3dfa734bf86908ce62166d8795ec4bc448ea4d58ba34e2027a4a954fd65396db`.
 The Sub2API chart is currently `0.1.34`.
 
 Check browser injection and public settings with their expected `Accept`
@@ -1139,6 +1139,56 @@ the current Helper data and pairing the previous image with a restored copy of
 the matching pre-upgrade archive above. Never run the previous image against
 potentially migrated data; follow the
 [upstream Helper recovery guidance](https://github.com/AaronYang0628/sub2api-helper/blob/945439e9b725ea201eb138f03504ac0c3b85c536/docs/deployment.md#升级与回滚).
+
+#### Verified Helper deployment: 2026-12-16 08:34Z
+
+GitOps commit `9315143cc18a809ae93a5a3fe12084ef9829452b` changed only the Helper
+image from
+`ghcr.io/aaronyang0628/sub2api-helper:sha-945439e9b725ea201eb138f03504ac0c3b85c536`
+to
+`ghcr.io/aaronyang0628/sub2api-helper:sha-e174eafebfe2454c0fd4a9f37fa51a113d53e0ea`.
+CI Test and build run `49748515633` and aligned release run `49749823213`
+succeeded. The verified OCI index digest is
+`sha256:02b8fa74dcef282a34073c1cd2cca39fc273897dc79f804519e9a5dba349ef43`,
+with amd64 manifest
+`sha256:3dfa734bf86908ce62166d8795ec4bc448ea4d58ba34e2027a4a954fd65396db`.
+The Sub2API chart remains `0.1.34`; Helper version is `0.2.29`.
+
+This build caches and compresses Helper static assets for faster page loads,
+shows a loading spinner on each Helper page from first paint, and lets
+administrators add or delete chapters in the `使用前必读` handbook. There is no
+schema change.
+The protected pre-upgrade archive
+`/home/aaron/Ops/backups/sub2api-helper/preupgrade-20261216T083404Z.tar`
+was mode `600`, 11,182,080 bytes, SHA-256
+`32d4f2615049b3a89784b3c7f971197e9816debd194ebc34214f0d6b0fff00d2`.
+SQLite integrity passed, and the matching key is included. Running counts were
+zero. The active gallery round observed earlier had completed by snapshot time;
+the deployment did not wait further once the consistent read confirmed zero
+running jobs.
+
+By `08:38:10Z`, Argo CD `ops-docs` and `sub2api` were `Synced/Healthy` on the
+deployment commit and chart `0.1.34`, respectively. Helper Pod
+`sub2api-helper-75d646b68c-ds8fm` was Ready 1/1 with zero restarts and reported
+the verified OCI index digest. The existing PVC remained Bound and Service
+endpoint `10.42.0.145:8080` returned HTTP 200 with SQLite `quick_check` `ok`.
+Main Sub2API served from Pod UID `ab551367-6407-469a-8b13-7dc2c8258817`, and its
+dedicated Redis was Ready 1/1.
+
+Public `/health`, `/_helper/healthz`, and `/_helper/setup` returned HTTP 200 at
+`08:36:53Z`, with Helper version `0.2.29`. `app.js`, `onboarding.js`,
+`onboarding.css`, `guide-steps.js`, `public-guide.js`, and the native JS/CSS
+bundles matched SHA-256 hashes derived from source. Unauthenticated portal,
+admin, and Key guide routes returned 401. During `Recreate`, four Helper health
+samples returned 503 from `08:36:40Z` through `08:36:50Z` and recovered at
+`08:36:53Z`. All 63 main `/health` samples through `08:37:26Z` returned 200.
+
+For configuration rollback, create a Git revert of
+`9315143cc18a809ae93a5a3fe12084ef9829452b`. Data recovery requires preserving
+the current Helper data and pairing the previous image with a restored copy of
+the matching pre-upgrade archive above. Never run the previous image against
+potentially migrated data; follow the
+[upstream Helper recovery guidance](https://github.com/AaronYang0628/sub2api-helper/blob/e174eafebfe2454c0fd4a9f37fa51a113d53e0ea/docs/deployment.md#升级与回滚).
 
 Git commit `f938da3` adds the separate Git-owned
 `manifests/sub2api-helper-ingress.yaml`, included by
