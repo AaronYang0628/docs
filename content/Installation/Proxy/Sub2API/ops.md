@@ -466,12 +466,12 @@ unset SUB2API_API_TOKEN MODEL_ID
 ### Sub2API Helper
 
 The current Helper image is
-`ghcr.io/aaronyang0628/sub2api-helper:sha-e174eafebfe2454c0fd4a9f37fa51a113d53e0ea`
-(GitOps commit `9315143cc18a809ae93a5a3fe12084ef9829452b`). Its verified OCI
+`ghcr.io/aaronyang0628/sub2api-helper:sha-0c8b6846e3204ec02178a0a27378ff7b5adfc897`
+(GitOps commit `ec7a72795f04c9033ee04031a76b14399ece7375`). Its verified OCI
 index digest is
-`sha256:02b8fa74dcef282a34073c1cd2cca39fc273897dc79f804519e9a5dba349ef43`;
+`sha256:bf4aa37528b331708f223591729f7800bd87666fe9deb4c3669cfb1503405b7b`;
 the Linux amd64 child manifest is
-`sha256:3dfa734bf86908ce62166d8795ec4bc448ea4d58ba34e2027a4a954fd65396db`.
+`sha256:e10c642de6a7c878d91fcb9e82611d70d839cf86323a3acda88f3d9cc70d6f6d`.
 The Sub2API chart is currently `0.1.34`.
 
 Check browser injection and public settings with their expected `Accept`
@@ -1189,6 +1189,53 @@ the current Helper data and pairing the previous image with a restored copy of
 the matching pre-upgrade archive above. Never run the previous image against
 potentially migrated data; follow the
 [upstream Helper recovery guidance](https://github.com/AaronYang0628/sub2api-helper/blob/e174eafebfe2454c0fd4a9f37fa51a113d53e0ea/docs/deployment.md#升级与回滚).
+
+#### Verified Helper deployment: 2026-12-17 03:12Z
+
+GitOps commit `ec7a72795f04c9033ee04031a76b14399ece7375` changed only the Helper
+image from
+`ghcr.io/aaronyang0628/sub2api-helper:sha-e174eafebfe2454c0fd4a9f37fa51a113d53e0ea`
+to
+`ghcr.io/aaronyang0628/sub2api-helper:sha-0c8b6846e3204ec02178a0a27378ff7b5adfc897`.
+CI Test and build run `49962743429` and aligned release run `49964011620`
+succeeded. The verified OCI index digest is
+`sha256:bf4aa37528b331708f223591729f7800bd87666fe9deb4c3669cfb1503405b7b`,
+with amd64 manifest
+`sha256:e10c642de6a7c878d91fcb9e82611d70d839cf86323a3acda88f3d9cc70d6f6d`.
+The Sub2API chart remains `0.1.34`; Helper version is `0.2.29`.
+
+This build caches the `使用前必读` handbook with handbook pictures addressed by
+ID and text revalidated by ETag, plus small static script updates. There is no
+schema change. The protected pre-upgrade archive
+`/home/aaron/Ops/backups/sub2api-helper/preupgrade-20261217T030828Z.tar`
+was mode `600`, 11,694,080 bytes, SHA-256
+`16ea18922334e150c5fb75780fecfd2b6f330928499ab4ed2fdf1453bfc78095`.
+SQLite integrity passed; the matching key and price catalog cache are included.
+Running counts were zero.
+
+By `03:15:09Z`, Argo CD `ops-docs` and `sub2api` were `Synced/Healthy` on the
+deployment commit and chart `0.1.34`, respectively. Helper Pod
+`sub2api-helper-7b5fbbd878-ftpfn` was Ready 1/1 with zero restarts and reported
+the verified OCI index digest. The existing PVC remained Bound and Service
+endpoint `10.42.0.147:8080` returned HTTP 200 with SQLite `quick_check` `ok`.
+Main Sub2API served from Pod UID `ab551367-6407-469a-8b13-7dc2c8258817`, and its
+dedicated Redis was Ready 1/1.
+
+Public `/health`, `/_helper/healthz`, and `/_helper/setup` returned HTTP 200 at
+`03:15:25Z`, with Helper version `0.2.29`. `app.js`, `onboarding.js`,
+`onboarding.css`, `guide-steps.js`, `public-guide.js`, `feature.js`, the
+subscription platform script, and the native JS/CSS bundles matched SHA-256
+hashes derived from source. Unauthenticated portal, admin, and Key guide routes
+returned 401. During `Recreate`, one Helper health sample returned 503 at
+`03:14:43Z` and recovered at `03:14:46Z`. All 60 main `/health` samples through
+`03:15:26Z` returned 200.
+
+For configuration rollback, create a Git revert of
+`ec7a72795f04c9033ee04031a76b14399ece7375`. Data recovery requires preserving
+the current Helper data and pairing the previous image with a restored copy of
+the matching pre-upgrade archive above. Never run the previous image against
+potentially migrated data; follow the
+[upstream Helper recovery guidance](https://github.com/AaronYang0628/sub2api-helper/blob/0c8b6846e3204ec02178a0a27378ff7b5adfc897/docs/deployment.md#升级与回滚).
 
 Git commit `f938da3` adds the separate Git-owned
 `manifests/sub2api-helper-ingress.yaml`, included by
