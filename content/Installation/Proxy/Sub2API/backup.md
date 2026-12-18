@@ -7,8 +7,8 @@ description = "Sub2API pre-upgrade backup and recovery runbook"
 
 - Database: PostgreSQL (`database/postgresql-0`), DB/user `sub2api`
 - Git source: `manifests/sub2api-argocd.yaml`, owned by `argocd/ops-docs`
-- Current release: OCI chart `0.1.34`, application `0.2.29`
-- Application image: `ghcr.io/wei-shaw/sub2api@sha256:8641095eef157a8e934d7bcb2c92e26c182c851c87f6e18dbf955e536248bf10`
+- Current release: OCI chart `0.1.35`, application `0.2.30`
+- Application image: `ghcr.io/wei-shaw/sub2api@sha256:f11975c400cb7137aab353739fb0d504b1d58c3af8464c2284cbac387083f3ab`
 - Runtime data: `application/sub2api-data`, `10Gi`, `local-path`, `RWO`
 - Redis data: `8Gi`, `local-path`, `RWO`; AOF is enabled
 - Runtime Secrets: `application/sub2api-auth`,
@@ -757,6 +757,57 @@ sha256sum -c "$BACKUP_DIR/SHA256SUMS"
   application against a database after a forward-only migration. Restore this
   backup into an isolated database and deliberately switch configuration for
   database recovery.
+
+### Verified upgrade: 2026-12-18 (chart 0.1.35 / application 0.2.30)
+
+- Primary pre-upgrade backup directory:
+  `/home/aaron/Ops/backups/sub2api/upgrade-20261218T153151Z` (directory mode
+  `700`; files mode `600`). Scope was only the PostgreSQL `sub2api` database
+  and `application/sub2api-data` mounted at `/app/data`. Redis, Helper data,
+  and Secrets were not backed up. `sub2api.dump` was 123,095,747 bytes
+  (SHA-256
+  `8a0f4c16bba8279a17f19b78edea8cfdb07de3f79a8e3a5a3b04b1a6204c9631`);
+  `pg_restore --list` returned 1,259 entries. `data.tgz` was 5,227,391 bytes
+  (SHA-256
+  `5a3fe5ac560343dba4881dc31ee5bb3f4539c591933fe07688615d6ae3943c6a`); its
+  tar listing returned 11 entries. All `SHA256SUMS` checks passed.
+- An overlapping backup worker also produced a second valid snapshot in
+  `/home/aaron/Ops/backups/sub2api/upgrade-20261218T153034Z`; the
+  `153151Z` directory is the primary final backup documented for this upgrade.
+- Upstream stable `v0.2.30` was released at `2026-12-17T09:22:25Z`. Mirror
+  [PR #26](https://github.com/AaronYang0628/helm-chart-mirror/pull/26) merged
+  as `4ccb52fbd877ffdd4e74e9825d749b5305b983f9`. Chart CI and Mirror CI for
+  update commit `3c6c01989d894d4d4ee844e8d2382d23c7e6cc06` succeeded (runs
+  `50325475748` and `50325475661`); merged main CI runs `50325935580` and
+  `50325935453`, Publish run `50325935749`, and Pages run `50325935628`
+  succeeded. Chart `0.1.35` package SHA-256 is
+  `e16643a565a65c3aaa81153d21e8d72774e4664fe52ed351f05e41537b680bce`;
+  its OCI digest is
+  `sha256:7c46eb52c091c930b25bc0c5db87a7733925ce41887ba97d91cd33e49caffb1a`.
+  GitOps commit `6a866fa734bba5d53a68a240d553dfa8dadfc839` changed only
+  `targetRevision`, from `0.1.34` to `0.1.35`.
+- Argo CD `ops-docs` was `Synced/Healthy` at the deployment revision;
+  `sub2api` target and status were `0.1.35`, `Synced/Healthy`. Deployment
+  generation and observed generation were both `38`, with 1/1 available. Pod
+  `sub2api-6bf5f47c6c-bz5gm` (`bd215983-b017-4845-bc98-009b09c448ff`) had
+  zero restarts and the expected Linux amd64 image
+  `ghcr.io/wei-shaw/sub2api@sha256:f11975c400cb7137aab353739fb0d504b1d58c3af8464c2284cbac387083f3ab`.
+  Service endpoint `10.42.0.149:8080` returned HTTP 200 from internal
+  `/health`. The `sub2api-data` PVC remained Bound at `10Gi` with unchanged UID
+  `2e1ee8e1-866b-44eb-a8d9-40e9a43884b7`.
+- Dedicated Redis was 1/1 Ready at `10.42.0.16:6379` with two historical
+  restarts. Helper remained 1/1 on its existing image, and its PVC retained UID
+  `6dd012fb-4986-4a4b-9b49-daf25dfbc2bc`. Public `/health` returned HTTP 200
+  `ok`; settings reported `0.2.30` without a Helper marker. HTML root with
+  `Accept: text/html` returned HTTP 200 with exactly two Helper injection
+  markers. Continuous rollout sampling was not performed.
+- Release notes cover the opt-in `/v1/files` and `video_read` bridge,
+  prompt-cache and model compatibility, usage cleanup filter-preview, and
+  billing/stream fixes. Sub2API migrations are automatic and forward-only; no
+  specific schema detail is asserted. Release rollback is a Git revert of
+  `6a866fa734bba5d53a68a240d553dfa8dadfc839` to chart `0.1.34`. Database
+  recovery requires restoring this scoped backup into an isolated database and
+  deliberately switching configuration.
 
 ### Restore PostgreSQL Safely
 

@@ -22,8 +22,8 @@ kubectl -n application get pods,svc,ingress,pvc
 kubectl -n application get certificate,certificaterequest,order,challenge
 ```
 
-The expected values are OCI chart `0.1.34`, application `0.2.29`, image
-`ghcr.io/wei-shaw/sub2api@sha256:8641095eef157a8e934d7bcb2c92e26c182c851c87f6e18dbf955e536248bf10`
+The expected values are OCI chart `0.1.35`, application `0.2.30`, image
+`ghcr.io/wei-shaw/sub2api@sha256:f11975c400cb7137aab353739fb0d504b1d58c3af8464c2284cbac387083f3ab`
 (Linux amd64),
 namespace `application`, and host
 `token.72602.space`. The application PVC is `10Gi`; the Redis PVC is `8Gi`
@@ -145,6 +145,49 @@ Deployment rollback is a new Git revert to chart `0.1.33`. Migrations are
 forward-only: never run the old application against a migrated live database.
 For database recovery, restore the backup into an isolated database and
 deliberately switch configuration.
+
+### Verified upgrade: 2026-12-18 (chart 0.1.35 / application 0.2.30)
+
+Upstream stable `v0.2.30` was released at `2026-12-17T09:22:25Z`. Mirror
+[PR #26](https://github.com/AaronYang0628/helm-chart-mirror/pull/26) merged as
+`4ccb52fbd877ffdd4e74e9825d749b5305b983f9`. Chart CI and Mirror CI for update
+commit `3c6c01989d894d4d4ee844e8d2382d23c7e6cc06` passed (runs `50325475748`
+and `50325475661`); merged main CI runs `50325935580` and `50325935453`,
+Publish Sub2API chart run `50325935749`, and Pages run `50325935628` succeeded.
+Chart `0.1.35` package SHA-256 is
+`e16643a565a65c3aaa81153d21e8d72774e4664fe52ed351f05e41537b680bce`; OCI
+digest is
+`sha256:7c46eb52c091c930b25bc0c5db87a7733925ce41887ba97d91cd33e49caffb1a`.
+The Linux amd64 application image is
+`ghcr.io/wei-shaw/sub2api@sha256:f11975c400cb7137aab353739fb0d504b1d58c3af8464c2284cbac387083f3ab`.
+
+GitOps commit `6a866fa734bba5d53a68a240d553dfa8dadfc839` changed only
+`targetRevision` from `0.1.34` to `0.1.35`. Backup artifacts and validation are
+recorded in [Backup & Restore](../backup/). Argo CD `ops-docs` was
+`Synced/Healthy` at the deployment revision; `sub2api` target/status was
+`0.1.35`, `Synced/Healthy`. Deployment generation and observed generation were
+both `38`, with 1/1 available. Pod `sub2api-6bf5f47c6c-bz5gm`
+(`bd215983-b017-4845-bc98-009b09c448ff`) had zero restarts and the expected
+image digest. Service endpoint `10.42.0.149:8080` returned HTTP 200 from
+internal `/health`. PVC `sub2api-data` remained Bound at `10Gi` with unchanged
+UID `2e1ee8e1-866b-44eb-a8d9-40e9a43884b7`.
+
+Dedicated Redis was 1/1 Ready at `10.42.0.16:6379`, with two historical
+restarts. Helper remained 1/1 on its existing image, and its PVC retained UID
+`6dd012fb-4986-4a4b-9b49-daf25dfbc2bc`. Public `/health` returned HTTP 200
+`ok`; public settings reported `0.2.30` and had no Helper marker, while HTML
+root with `Accept: text/html` returned HTTP 200 with exactly two Helper
+injection markers. No continuous rollout sampling was performed.
+
+Release notes include a `/v1/files` and `video_read` bridge that is off by
+default, prompt-cache and model compatibility, usage cleanup filter-preview,
+and billing/stream fixes. Sub2API runs migrations automatically and they are
+forward-only; no specific schema change is asserted here. To roll back the
+release, create a Git revert of
+`6a866fa734bba5d53a68a240d553dfa8dadfc839` to chart `0.1.34`. Database recovery
+requires restoring the scoped backup into an isolated database and making a
+deliberate configuration switch; do not use `kubectl rollout undo` as a
+database rollback.
 
 <p> <b>1.back up</b> PostgreSQL before changing chart or image values </p>
 
