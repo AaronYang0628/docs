@@ -48,10 +48,10 @@ spec:
             timeoutSeconds: 2
           resources:
             requests:
-              cpu: 25m
+              cpu: 250m
               memory: 32Mi
             limits:
-              cpu: 250m
+              cpu: "1"
               memory: 128Mi
           securityContext:
             allowPrivilegeEscalation: false
