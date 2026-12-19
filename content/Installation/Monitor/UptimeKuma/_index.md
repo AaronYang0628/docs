@@ -38,6 +38,35 @@ kubectl create namespace monitor --dry-run=client -o yaml | kubectl apply -f -
 kubectl apply -f manifests/uptimekuma/pvc.yaml
 ```
 
+创建 `uptime-traffic` Pod 前，先在 `72602-minipc` 按私有运维说明
+`/home/aaron/Ops/ops-private/services/uptime-traffic/README.md` 链接并启用主机快照 timer。
+首次配置或新主机部署时，链接私有仓库中的 unit 并启用 timer：
+
+```bash
+base=/home/aaron/Ops/ops-private/services/uptime-traffic
+sudo systemd-analyze verify "$base/uptime-traffic-alidns-snapshot.service" \
+  "$base/uptime-traffic-alidns-snapshot.timer"
+sudo systemctl link "$base/uptime-traffic-alidns-snapshot.service"
+sudo systemctl link "$base/uptime-traffic-alidns-snapshot.timer"
+sudo systemctl daemon-reload
+sudo systemctl start uptime-traffic-alidns-snapshot.service
+sudo systemctl enable --now uptime-traffic-alidns-snapshot.timer
+```
+
+每次部署 Pod 前确认 timer 正在运行且快照文件已生成，再应用 `traffic.yaml`：
+
+```bash
+sudo systemctl is-active uptime-traffic-alidns-snapshot.timer
+test -s /run/uptime-traffic/status.json
+sudo systemctl list-timers uptime-traffic-alidns-snapshot.timer
+sudo systemctl show uptime-traffic-alidns-snapshot.service -p Result -p ExecMainStatus
+cat /run/uptime-traffic/status.json
+```
+
+快照只读挂载 `/run/uptime-traffic` 专用目录，必须使用 `Directory` hostPath 并以只读方式挂载整个目录；
+不能将 `status.json` 用 `subPath` 单独挂入。Pod 不接收 AliDNS 凭据，目录中不得放入凭据、
+日志或套接字。
+
 <p> <b>2.apply</b> 配置与工作负载</p>
 
 先生成供观察服务和 Kuma 导航栏共同使用的 ConfigMap，再创建引用它的工作负载；
@@ -98,9 +127,12 @@ Ingress 使用 `nginx`，由 `lets-encrypt` 签发 TLS：`/` 路由到 `uptime-k
 服务端通过 Kuma `loginByToken` 验证现有登录，成功后签发 5 分钟的独立会话。
 会话仅保存在观察服务内存，重启后需要重新验证。不要记录请求头、会话 Cookie 或令牌。
 随后在已登录 Kuma 的浏览器中检查 `/traffic/` 和 `/traffic/lab/` 均可正常使用。
-观察页每分钟查询 `token.72602.space` 的两台权威 DNS，并仅在内存保留最近一小时样本；
-显示的是 DNS 单地址解析占比，不是配置权重或实际 API 请求占比。`/traffic/lab/` 是浏览器
-本地模拟，状态保存在本地，不会写 DNS 或驱动生产切流。
+主机 timer 每两分钟使用官方 SDK 的 `DescribeDomainRecords` 读取 AliDNS 配置；观察服务另每分钟查询
+`token.72602.space` 的两台权威 DNS，并在内存保留最近一小时样本。快照缺失、报错或超过 6 分钟时，
+页面显示未知；此链路只读，不会写记录或自动切换。2026-12-19 核实该域名只有 `47.110.67.161`
+一条 A 记录，TTL `600`、权重功能关闭；页面显示的 `47=100%` 是单地址占比，不代表手动权重生效。
+DNS 权威样本和 AliDNS 配置都不是实际请求量；演练中的 `115` 不表示它可接生产流量。
+`/traffic/lab/` 是浏览器本地模拟，状态保存在本地，不会写 DNS 或驱动生产切流。
 升级时 Kuma 数据库中的监控项和通知配置原为 0，需在 UI 中按需配置。
 
 静态页面资源更新后重新生成 ConfigMap 并重启观察服务，以刷新内存中的资源：
@@ -122,6 +154,13 @@ kubectl -n monitor rollout status deployment/uptime-kuma --timeout=300s
 关闭面板，保持 Kuma 主站可用；修复后再恢复一个副本，重新验证匿名与登录两种状态。若要撤除观察面板，
 先恢复只含 Kuma `/` 路由的 Ingress，并从 v2 Kuma Deployment 移除导航挂载及
 `dashboard-link` init container，然后再删除观察服务、Service 和 ConfigMap。
+
+回滚主机快照集成时，先恢复并确认不挂载 `/run/uptime-traffic` 的鉴权版观察服务正常，再停止 timer：
+
+```bash
+sudo systemctl disable --now uptime-traffic-alidns-snapshot.timer
+sudo systemctl stop uptime-traffic-alidns-snapshot.service
+```
 
 {{% /tab %}}
 {{< /tabs >}}
