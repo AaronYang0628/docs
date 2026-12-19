@@ -14,7 +14,7 @@ This section documents backup strategies for each middleware/app deployed in the
 | Redis | RDB/AOF | Cache data | On-demand | Auto on restart |
 | Minio | `mc mirror` | Object storage | Periodic | `mc mirror` reverse |
 | N8N | Web UI export | Workflows + credentials | Manual | Web UI import |
-| Uptime Kuma | Web UI Backup | Monitors + settings | Manual | Web UI upload |
+| Uptime Kuma | Offline `/app/data` archive | SQLite + settings + files | Before upgrades | Restore with matching image |
 | Open WebUI | SQLite copy | Chat history + config | Manual | File replace |
 | Homepage | Git-managed | Dashboard config | On commit | `kubectl apply` |
 | ElasticSearch | Snapshot API | Indexes | Scheduled | Snapshot restore |

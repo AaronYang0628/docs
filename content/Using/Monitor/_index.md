@@ -47,6 +47,6 @@ kubectl -n monitor get secret uptime.72602.space-tls
 ```
 {{% /expand %}}
 
-{{% expand title="Uptime Kuma 如何导入 / 导出监控项" %}}
-Uptime Kuma Web UI → Settings → Backup → Export/Import JSON。
+{{% expand title="Uptime Kuma v2 如何备份与恢复" %}}
+v2 已移除 JSON 导入导出。先停止 Kuma，再[备份整个数据目录]({{% relref "/Buckup/uptimekuma" %}})。
 {{% /expand %}}

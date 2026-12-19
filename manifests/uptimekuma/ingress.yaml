@@ -12,6 +12,13 @@ spec:
     - host: uptime.72602.space
       http:
         paths:
+          - path: /traffic
+            pathType: Prefix
+            backend:
+              service:
+                name: uptime-traffic
+                port:
+                  number: 8080
           - path: /
             pathType: Prefix
             backend:

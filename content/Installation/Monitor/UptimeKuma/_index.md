@@ -6,31 +6,133 @@ title = "UptimeKuma"
 [<i class="fa-solid fa-link"></i> uptime-kuma (https://uptime.72602.space)](https://uptime.72602.space)
 
 
-### Deployment
-{{< tabs groupid="uptime-kuma-deployment" title="Depoly For" >}}
-{{< tab title="Production" icon="fa-solid fa-rocket" >}}
+[Token 入口监测（需通过 Kuma 鉴权）](https://uptime.72602.space/traffic/) · [分流演练（需通过 Kuma 鉴权）](https://uptime.72602.space/traffic/lab/)
 
-The manifests in `manifests/uptimekuma/` are applied directly to namespace
-`monitor`; there is no ArgoCD Application for Uptime Kuma.
+### 🚀Installation
 
-{{% notice style="transparent" %}}
+{{< tabs groupid="environment" title="Environment" >}}
+{{< tab title="72602" >}}
+{{< tabs groupid="install-method-72602" title="Install By" >}}
+{{% tab title="Manifests" %}}
+{{% include "/Installation/SNIPPET/_manifests_preliminary.md" %}}
+
+在 `72602-minipc` 的仓库根目录执行。集群 context 为 `default`，资源位于
+`monitor` namespace，由人工 `kubectl` 管理，不经过 Argo CD。Kuma 使用
+`2Gi` `local-path`、`ReadWriteOnce` PVC 保存 `/app/data`，副本策略为
+`Recreate`，避免 SQLite 同时有多个写入者。当前清单固定使用
+`2.5.13` 镜像 digest。
+
+<p> <b>1.prepare</b> 集群和仓库 </p>
+
 ```bash
-kubectl get namespace monitor > /dev/null 2>&1 || kubectl create namespace monitor
-kubectl -n monitor apply -f manifests/uptimekuma/
+test "$(kubectl config current-context)" = default
+kubectl get nodes
 ```
-{{% /notice %}}
 
-Notes:
-- Uptime Kuma is exposed only through k8s ingress (`uptime.72602.space`).
-- Do not bind ECS host ports 80/443 for local reverse proxies, they are reserved for forwarding to miniPC ingress.
-- The 2026-10-01 recovery recreated the 2Gi `local-path` PVC after the old PVC and PV were absent. The Pod is Ready, the PVC is Bound, the Certificate is Ready, and strict-TLS `GET https://uptime.72602.space/` returned HTTP `200` and redirected to `/dashboard`.
+首次部署才创建 namespace 和 PVC。`local-path` 使用
+`WaitForFirstConsumer` 时，PVC 要等到有 Pod 调度后才会绑定；部署应用后再检查
+`Bound`。已有实例（包括升级）跳过本步骤，绝不可重新创建或替换 PVC。
+
+```bash
+kubectl create namespace monitor --dry-run=client -o yaml | kubectl apply -f -
+kubectl apply -f manifests/uptimekuma/pvc.yaml
+```
+
+<p> <b>2.apply</b> 配置与工作负载</p>
+
+先生成供观察服务和 Kuma 导航栏共同使用的 ConfigMap，再创建引用它的工作负载；
+首次部署按以下顺序执行。`traffic.yaml` 同时创建观察服务的 Deployment 和 Service。
+
+```bash
+kubectl -n monitor apply -k scripts/token-traffic/
+kubectl apply -f manifests/uptimekuma/traffic.yaml
+kubectl apply -f manifests/uptimekuma/service.yaml -f manifests/uptimekuma/ingress.yaml
+kubectl apply -f manifests/uptimekuma/deploy.yaml
+kubectl -n monitor rollout status deployment/uptime-traffic --timeout=120s
+kubectl -n monitor rollout status deployment/uptime-kuma --timeout=300s
+kubectl -n monitor get pvc uptime-kuma-pvc
+```
+
+PVC 状态为 `Bound` 后，打开 Kuma 页面完成首次账号设置。已有数据库则保留现有账号；
+本次从 `1.23.17` 升级到 `2.5.13` 后，原 PVC 和已启用的一个账号均保留。
+
+<p> <b>3.upgrade</b> 先预拉镜像并停机备份 </p>
+
+升级或更换 Kuma 镜像前，先在 `72602-minipc` 预拉清单所固定的镜像，再按
+[停机备份与回滚步骤]({{% relref "/Buckup/uptimekuma" %}})停止 Kuma 并备份整个
+`/app/data`。备份验证完成后再应用清单；不要在升级期间重复 apply PVC。
+
+```bash
+image=$(kubectl -n monitor apply --dry-run=client -f manifests/uptimekuma/deploy.yaml \
+  -o jsonpath='{.spec.template.spec.containers[0].image}')
+sudo k3s crictl --timeout 450s pull "$image"
+```
+
+备份完成且 Kuma 已停止后，依次更新配置、观察服务、入口资源和 Kuma。等待迁移完成；
+若 rollout 超时，不要强行重启或用旧版镜像打开已迁移的数据库。回退到 v1 时，必须先
+按备份页将匹配的 v1 备份恢复到 PVC，再部署对应的旧版镜像。
+
+```bash
+kubectl -n monitor apply -k scripts/token-traffic/
+kubectl apply -f manifests/uptimekuma/traffic.yaml
+kubectl apply -f manifests/uptimekuma/service.yaml -f manifests/uptimekuma/ingress.yaml
+kubectl apply -f manifests/uptimekuma/deploy.yaml
+kubectl -n monitor rollout status deployment/uptime-traffic --timeout=120s
+kubectl -n monitor rollout status deployment/uptime-kuma --timeout=300s
+```
+
+<p> <b>4.verify</b> 部署和入口 </p>
+
+```bash
+kubectl -n monitor get deployment,svc,endpointslice,ingress,pvc,certificate
+kubectl -n monitor exec deployment/uptime-kuma -c uptime-kuma -- node -p 'require("./package.json").version'
+for path in /traffic/ /traffic/lab/ /traffic/observe.js /traffic/dns.json; do
+  curl -sS -o /dev/null -w "$path %{http_code}\n" "https://uptime.72602.space$path"
+done
+```
+
+Ingress 使用 `nginx`，由 `lets-encrypt` 签发 TLS：`/` 路由到 `uptime-kuma:3001`，`/traffic`
+路由到 `uptime-traffic:8080`。观察服务没有挂载 Kuma 数据卷。首次部署先在 Kuma 完成账号设置。
+上面的匿名请求应依次返回 `302`、`302`、`401`、`401`：页面引导至 `/dashboard` 登录，
+脚本、样式与 `dns.json` 在未认证时均不返回内容。导航脚本调用同源 `POST /traffic/session`；
+服务端通过 Kuma `loginByToken` 验证现有登录，成功后签发 5 分钟的独立会话。
+会话仅保存在观察服务内存，重启后需要重新验证。不要记录请求头、会话 Cookie 或令牌。
+随后在已登录 Kuma 的浏览器中检查 `/traffic/` 和 `/traffic/lab/` 均可正常使用。
+观察页每分钟查询 `token.72602.space` 的两台权威 DNS，并仅在内存保留最近一小时样本；
+显示的是 DNS 单地址解析占比，不是配置权重或实际 API 请求占比。`/traffic/lab/` 是浏览器
+本地模拟，状态保存在本地，不会写 DNS 或驱动生产切流。
+升级时 Kuma 数据库中的监控项和通知配置原为 0，需在 UI 中按需配置。
+
+静态页面资源更新后重新生成 ConfigMap 并重启观察服务，以刷新内存中的资源：
+
+```bash
+kubectl -n monitor apply -k scripts/token-traffic/
+kubectl -n monitor rollout restart deployment/uptime-traffic
+kubectl -n monitor rollout status deployment/uptime-traffic --timeout=120s
+```
+
+修改 `nav.js` 时还需重启 Kuma，因为它通过 `subPath` 挂载。
+
+```bash
+kubectl -n monitor rollout restart deployment/uptime-kuma
+kubectl -n monitor rollout status deployment/uptime-kuma --timeout=300s
+```
+
+如果匿名访问能获取面板或数据，先用 `kubectl -n monitor scale deployment/uptime-traffic --replicas=0`
+关闭面板，保持 Kuma 主站可用；修复后再恢复一个副本，重新验证匿名与登录两种状态。若要撤除观察面板，
+先恢复只含 Kuma `/` 路由的 Ingress，并从 v2 Kuma Deployment 移除导航挂载及
+`dashboard-link` init container，然后再删除观察服务、Service 和 ConfigMap。
+
+{{% /tab %}}
+{{< /tabs >}}
+{{< /tab >}}
+{{< /tabs >}}
 
 ### ZJLAB Tunnel Push Monitors
 
-The 2026-10-01 storage recovery created a fresh, empty Uptime Kuma database.
-Recreate these monitors and replace their generated Push URLs in the private
-ECS check configuration before expecting tunnel heartbeats to appear. Do not
-reuse or publish the previous Push URLs.
+The database had zero monitors at the v2 upgrade. Create these monitors and
+replace their generated Push URLs in the private ECS check configuration
+before expecting tunnel heartbeats. Do not reuse or publish previous Push URLs.
 
 ZJLAB's `primary` and `backup` tunnel listeners are loopback-only on the
 relay. Uptime Kuma cannot reach them directly from the Kubernetes Pod, so do
@@ -96,6 +198,3 @@ Verification recorded healthy dry-run and service results for both labels over
 more than two complete 60-second cycles. Monitoring rollback restores the
 root-only ECS backup and encrypted private inventory backup, then restarts only
 the ZJLAB healthcheck service.
-
-{{< /tab >}}
-{{< /tabs >}}

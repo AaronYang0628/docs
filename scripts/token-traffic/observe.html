@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Token 入口监测 · Uptime</title>
+  <link rel="stylesheet" href="panel.css">
+  <script src="observe.js" defer></script>
+</head>
+<body>
+  <header>
+    <div class="wrap row">
+      <div class="brand"><a href="/dashboard">Uptime Kuma</a><span>/</span> Token 入口监测</div>
+      <strong class="badge">线上 DNS · 只读</strong>
+    </div>
+  </header>
+  <main class="wrap">
+    <div class="row heading">
+      <div><h1>token.72602.space</h1><p>每分钟分别查询两台权威 DNS，仅统计公开的 IPv4 应答。</p></div>
+      <div class="tools"><small id="asof"></small><button id="refresh">刷新</button></div>
+    </div>
+    <p id="notice" role="status">正在获取 DNS 样本…</p>
+    <div class="layout">
+      <section>
+        <div class="row"><h2>最新解析</h2><span id="state" class="badge"></span></div>
+        <h1 id="addresses">—</h1>
+        <div class="measure">
+          <div class="row"><h3>最近一小时 · 单地址应答占比</h3><small id="count"></small></div>
+          <meter id="split" min="0" max="100" aria-label="47 单地址应答占比" hidden></meter>
+          <div class="row legend"><span class="a" id="a">47 · —</span><span class="b" id="b">115 · —</span></div>
+        </div>
+        <hr>
+        <p id="missing"></p>
+        <p>样本比例不代表配置权重或 API 请求量。当前未接入业务请求计数器。</p>
+      </section>
+      <section>
+        <h2>分流演练</h2>
+        <p id="reason">在浏览器中尝试「全部切到 47」、调整配比、模拟节点故障和恢复自动调度。</p>
+        <a class="lab-link" href="lab/">进入模拟面板 →</a>
+        <hr>
+        <p>操作仅保存在当前浏览器。此页面没有生产切流权限。</p>
+      </section>
+    </div>
+    <section>
+      <div class="row"><h2>权威 DNS</h2><small>耗时仅指 DNS 查询</small></div>
+      <div id="answers"></div>
+    </section>
+    <section>
+      <div class="row"><h2>采样历史</h2><small>保留最近 60 分钟，服务重启后重新累计</small></div>
+      <ol id="events"></ol>
+    </section>
+  </main>
+</body>
+</html>

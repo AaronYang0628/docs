@@ -1,0 +1,66 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: uptime-traffic
+  namespace: monitor
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: uptime-traffic
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: uptime-traffic
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: observer
+          # Reuse the pinned Kuma image's Node runtime only.
+          image: ghcr.io/louislam/uptime-kuma:2.5.13@sha256:d4cc60d8f4f2b103425ae4206ddbb2f2cc8f01b3280c7b9f9b4f1a5dc9eb279e
+          command: ["node", "/opt/traffic/observer.cjs"]
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 5
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65532
+            runAsGroup: 65532
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+            seccompProfile:
+              type: RuntimeDefault
+          resources:
+            requests:
+              cpu: 5m
+              memory: 32Mi
+            limits:
+              cpu: 100m
+              memory: 96Mi
+          volumeMounts:
+            - name: traffic
+              mountPath: /opt/traffic
+              readOnly: true
+      volumes:
+        - name: traffic
+          configMap:
+            name: uptime-traffic
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: uptime-traffic
+  namespace: monitor
+spec:
+  selector:
+    app.kubernetes.io/name: uptime-traffic
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http

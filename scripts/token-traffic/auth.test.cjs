@@ -1,0 +1,70 @@
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const { guard } = require("./auth.cjs");
+const { assets, handler } = require("./observer.cjs");
+
+const origin = "https://uptime.72602.space";
+const login = { origin, "x-traffic-session": "1", authorization: "Bearer unit.test.fixture" };
+const files = assets();
+
+function app(verify) {
+    const serve = handler(files, guard(verify));
+    return async (url, method = "GET", headers = {}) => {
+        const res = {
+            headers: {},
+            setHeader(k, v) { this.headers[k] = v; },
+            writeHead(status, h) { this.status = status; Object.assign(this.headers, h); return this; },
+            end(body) { this.body = body; },
+        };
+        await serve({ url, method, headers }, res);
+        return res;
+    };
+}
+
+test("anonymous and unrecognized sessions never receive HTML, assets or DNS samples", async () => {
+    const request = app(() => assert.fail("no Kuma login for ordinary GET"));
+    for (const url of [...files.keys(), "/traffic", "/traffic/lab", "/traffic/dns.json"]) {
+        for (const method of ["GET", "HEAD"]) {
+            const res = await request(url + "?test=1", method, { cookie: "__Host-uptime-traffic=unknown" });
+            assert.equal(res.status, ["/traffic", "/traffic/", "/traffic/lab", "/traffic/lab/"].includes(url) ? 302 : 401);
+            if (res.status === 302) assert.match(res.headers.Location, /^\/dashboard\?traffic=(lab|dns)$/);
+            assert.equal(res.body, undefined);
+            assert.equal(res.headers["Cache-Control"], "no-store");
+        }
+    }
+});
+
+test("missing origin, invalid login and Kuma outage fail closed", async () => {
+    for (const [verify, status] of [[() => false, 401], [() => null, 503], [() => { throw new Error(); }, 503]]) {
+        const request = app(verify);
+        const result = await request("/traffic/session", "POST", login);
+        assert.equal(result.status, status);
+        assert.equal(result.headers["Set-Cookie"], undefined);
+        assert.equal((await request("/traffic/session", "POST", { ...login, origin: "" })).status, 403);
+        assert.equal((await request("/traffic/session", "POST", { ...login, origin: "https://example.com" })).status, 403);
+    }
+});
+
+test("verified session covers all routes, expires, and can be explicitly revoked", async t => {
+    t.mock.timers.enable({ apis: ["Date"], now: 100000 });
+    const request = app(() => true);
+    const session = async () => {
+        const result = await request("/traffic/session", "POST", login);
+        assert.equal(result.status, 204);
+        const header = result.headers["Set-Cookie"];
+        for (const attribute of ["HttpOnly", "Secure", "SameSite=Strict", "Path=/", "Max-Age=300"]) {
+            assert.ok(header.includes(attribute));
+        }
+        return { cookie: header.split(";")[0] };
+    };
+    const auth = await session();
+    for (const url of [...files.keys(), "/traffic/dns.json"]) {
+        assert.equal((await request(url, "GET", auth)).status, 200);
+        assert.equal((await request(url, "POST", auth)).status, 405);
+    }
+    await request("/traffic/session", "POST", { ...auth, origin, "x-traffic-session": "1" });
+    assert.equal((await request("/traffic/dns.json", "GET", auth)).status, 401);
+    const next = await session();
+    t.mock.timers.tick(301000);
+    assert.equal((await request("/traffic/lab/", "GET", next)).status, 302);
+});

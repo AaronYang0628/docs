@@ -1,0 +1,17 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: monitor
+generatorOptions:
+  disableNameSuffixHash: true
+configMapGenerator:
+  - name: uptime-traffic
+    files:
+      - observer.cjs
+      - auth.cjs
+      - observe.html
+      - observe.js
+      - nav.js
+      - index.html
+      - panel.css
+      - panel.js
+      - simulation.js

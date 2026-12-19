@@ -1,0 +1,42 @@
+# Token 入口监测与分流演练
+
+`https://uptime.72602.space/traffic/` 是需要 Kuma 登录的只读 DNS 观察页。`observer.cjs` 每分钟向两台权威 DNS 查询 `token.72602.space`，保留最近一小时的内存样本。单地址应答比例不代表配置权重或业务请求占比。服务没有云凭据，不接受任意 DNS 查询或写入。
+
+`/traffic/lab/` 与离线演练版共用代码。登录后的 Kuma 导航栏通过 `nav.js` 添加「Token 分流」链接。
+
+## 鉴权
+
+匿名打开面板会回到 `/dashboard` 登录；未认证的资源与 DNS 数据请求返回 401。导航脚本只向同源 `POST /traffic/session` 发送已有 Kuma 登录凭据。服务端经集群内 Kuma 的 `loginByToken` 校验成功后才签发独立的随机会话，不存储 Kuma 令牌。Cookie 使用 Secure、HttpOnly 和 SameSite=Strict，服务端会话仅驻留单副本内存，5 分钟失效；退出登录时请求撤销。不要给这些路由启用响应缓存、请求头或正文日志。
+
+## 部署
+
+在 `72602-minipc` 仓库根目录先执行 `kubectl -n monitor apply -k scripts/token-traffic/` 生成 `uptime-traffic` ConfigMap，再按 `content/Installation/Monitor/UptimeKuma/_index.md` 应用工作负载。静态文件更新后重启 `deployment/uptime-traffic` 以刷新内存资源。仅更新面板不操作 Kuma PVC。
+
+## 离线演练
+
+直接在本地浏览器打开 `index.html`，无需安装依赖或启动服务。也可把样式和脚本打成单个 HTML，复制到自己的电脑后打开：
+
+```sh
+node scripts/token-traffic/standalone.cjs > /tmp/opencode/token-traffic-preview.html
+```
+
+演练仅在 `file:` 或上述 HTTPS 演练路径下启用，CSP 禁止演练脚本发起网络连接。操作记录和手动锁定仅保存在当前浏览器的本地存储中；文件移位、隐私模式或清除存储可能导致重置。页面不会在后台推进时钟。
+
+## 试用
+
+1. 点击“模拟全部切到 47”，确认后模拟 DNS 目标变为 `100 : 0`。刷新页面，确认手动锁定仍在。
+2. 推进 1 分钟，115 仍会有缓存请求。推进至第 15 分钟，115 的模拟请求归零。
+3. 点击“恢复自动调度”。正常时先分给 115 少量流量，再逐步回到 `70 : 30`。
+4. 在入口状态中切换 115 至“高延迟”或“故障”。推进 3 分钟，查看降权或暂停。切回“健康”，观察连续 5 分钟后的恢复。两个入口都异常或缺少探测数据时保持原比例。
+
+示例用 100 个模拟客户端分批更新解析，TTL 10 分钟，部分连接模拟复用 15 分钟。图中请求量包含失败尝试；隧道上行按合成请求体计算，115 的压缩后大小假设为原始大小的 32%。这些数字不是实际监控值或生产切流时限。
+
+## 检查
+
+```sh
+node --test scripts/token-traffic/*.test.cjs
+```
+
+## 上线边界
+
+生产写入需要另行实现管理端鉴权、服务端锁定、入口级请求计数、指定 IP 的端到端探测和最小权限的 DNS 操作。不能用浏览器状态或客户端传入的记录 ID 作为切流依据。测试专用 ECS 不承接生产流量。

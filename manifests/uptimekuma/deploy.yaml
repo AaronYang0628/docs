@@ -7,6 +7,9 @@ metadata:
     app.kubernetes.io/name: uptime-kuma
 spec:
   replicas: 1
+  # Stop the previous SQLite writer before starting a new one.
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app.kubernetes.io/name: uptime-kuma
@@ -15,16 +18,66 @@ spec:
       labels:
         app.kubernetes.io/name: uptime-kuma
     spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 90
+      initContainers:
+        - name: dashboard-link
+          image: &kumaImage ghcr.io/louislam/uptime-kuma:2.5.13@sha256:d4cc60d8f4f2b103425ae4206ddbb2f2cc8f01b3280c7b9f9b4f1a5dc9eb279e
+          command:
+            - node
+            - -e
+            - |
+              const fs = require("node:fs");
+              const zlib = require("node:zlib");
+              const html = fs.readFileSync("/app/dist/index.html", "utf8");
+              const link = '<script defer src="/uptime-traffic-nav.js"></script>';
+              const page = html.replace("</body>", link + "</body>");
+              fs.writeFileSync("/ui/index.html", page);
+              fs.writeFileSync("/ui/index.html.br", zlib.brotliCompressSync(page));
+              fs.writeFileSync("/ui/index.html.gz", zlib.gzipSync(page));
+          volumeMounts:
+            - name: ui
+              mountPath: /ui
       containers:
         - name: uptime-kuma
-          image: louislam/uptime-kuma:1
+          image: *kumaImage
           ports:
             - containerPort: 3001
               name: http
+          readinessProbe:
+            httpGet:
+              path: /dashboard
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 3
           volumeMounts:
             - name: data
               mountPath: /app/data
+            - name: ui
+              mountPath: /app/dist/index.html
+              subPath: index.html
+              readOnly: true
+            - name: ui
+              mountPath: /app/dist/index.html.br
+              subPath: index.html.br
+              readOnly: true
+            - name: ui
+              mountPath: /app/dist/index.html.gz
+              subPath: index.html.gz
+              readOnly: true
+            - name: navigation
+              mountPath: /app/dist/uptime-traffic-nav.js
+              subPath: nav.js
+              readOnly: true
       volumes:
         - name: data
           persistentVolumeClaim:
             claimName: uptime-kuma-pvc
+        - name: ui
+          emptyDir: {}
+        - name: navigation
+          configMap:
+            name: uptime-traffic
+            items:
+              - key: nav.js
+                path: nav.js

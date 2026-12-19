@@ -241,11 +241,14 @@ application workloads and their child Applications, including `sub2api` and
 certificate, a `10Gi` `local-path` RWO application PVC, and an `8Gi`
 `local-path` RWO Redis PVC with AOF enabled.
 
-Uptime Kuma is a manually applied resource set in `manifests/uptimekuma/`, not
-an ArgoCD Application. Its Deployment, Service, Ingress, and new 2Gi
-`local-path` PVC are present in namespace `monitor`. The PVC was recreated on
-2026-10-01 after the previous claim and volume disappeared; the restored
-instance has no previous monitors, notification settings, or history.
+[Uptime Kuma deployment]({{% relref "/Installation/Monitor/UptimeKuma" %}})
+is managed manually in `monitor` using `scripts/token-traffic/` for the
+ConfigMap and `manifests/uptimekuma/` for the workloads and routes. Kuma
+uses a single `2Gi` `local-path` PVC mounted at `/app/data`. The separate
+`uptime-traffic` service requires Kuma authentication for the DNS view and
+browser simulation under `/traffic/`. See the
+[offline backup and restore procedure]({{% relref "/Buckup/uptimekuma" %}})
+before changing the Kuma version.
 
 ### Ops Docs Publishing
 
