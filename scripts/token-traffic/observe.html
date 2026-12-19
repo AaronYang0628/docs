@@ -11,7 +11,7 @@
   <header>
     <div class="wrap row">
       <div class="brand"><a href="/dashboard">Uptime Kuma</a><span>/</span> Token 入口监测</div>
-      <strong class="badge">线上 DNS · 只读</strong>
+      <strong class="badge">生产 · 自动调度关闭</strong>
     </div>
   </header>
   <main class="wrap">
@@ -20,6 +20,20 @@
       <div class="tools"><small id="asof"></small><button id="refresh">刷新</button></div>
     </div>
     <p id="notice" role="status">正在获取 DNS 样本…</p>
+    <section>
+      <div class="row"><h2>生产解析配置</h2><strong class="badge" id="provider">核对中</strong></div>
+      <div class="measure">
+        <div class="row"><b class="a" id="primary">47 · —</b><b class="b" id="secondary">115 · —</b></div>
+        <meter id="allocation" min="0" max="100" aria-label="47 生产解析配置比例" hidden></meter>
+      </div>
+      <div class="row trend-title"><p id="policy"></p><small id="verified"></small></div>
+      <p class="warn" id="drift" role="alert"></p>
+      <hr>
+      <div class="row">
+        <div><h3>手动调权未开放</h3><p>第二入口仍受测试环境限制。完成生产接入和验证前，系统不会自动切流。</p></div>
+        <a class="lab-link" href="lab/">进入分流演练 →</a>
+      </div>
+    </section>
     <div class="layout">
       <section>
         <div class="row"><h2>最新解析</h2><span id="state" class="badge"></span></div>
@@ -34,11 +48,11 @@
         <p>样本比例不代表配置权重或 API 请求量。当前未接入业务请求计数器。</p>
       </section>
       <section>
-        <h2>分流演练</h2>
-        <p id="reason">在浏览器中尝试「全部切到 47」、调整配比、模拟节点故障和恢复自动调度。</p>
-        <a class="lab-link" href="lab/">进入模拟面板 →</a>
+        <h2>上线检查</h2>
+        <p id="reason">云端配置来自主机上的只读采集器。权威 DNS 应答来自独立的定时查询。</p>
+        <div class="row"><h3>解析一致性</h3><strong id="consistency">—</strong></div>
         <hr>
-        <p>操作仅保存在当前浏览器。此页面没有生产切流权限。</p>
+        <p>分流演练使用独立的模拟数据。手动锁定、故障注入和恢复操作均不会修改线上配置。</p>
       </section>
     </div>
     <section>

@@ -8,6 +8,7 @@ configMapGenerator:
     files:
       - observer.cjs
       - auth.cjs
+      - configuration.cjs
       - observe.html
       - observe.js
       - nav.js

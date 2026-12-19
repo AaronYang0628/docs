@@ -1,6 +1,6 @@
 # Token 入口监测与分流演练
 
-`https://uptime.72602.space/traffic/` 是需要 Kuma 登录的只读 DNS 观察页。`observer.cjs` 每分钟向两台权威 DNS 查询 `token.72602.space`，保留最近一小时的内存样本。单地址应答比例不代表配置权重或业务请求占比。服务没有云凭据，不接受任意 DNS 查询或写入。
+`https://uptime.72602.space/traffic/` 是需要 Kuma 登录的只读 DNS 观察页。生产解析配置来自 `72602-minipc` 上的 AliDNS 只读采集器，`observer.cjs` 另行每分钟向两台权威 DNS 查询 `token.72602.space`，保留最近一小时的内存样本。单地址应答比例不代表配置权重或业务请求占比。Pod 没有云凭据，不接受任意 DNS 查询或写入。
 
 `/traffic/lab/` 与离线演练版共用代码。登录后的 Kuma 导航栏通过 `nav.js` 添加「Token 分流」链接。
 
@@ -11,6 +11,8 @@
 ## 部署
 
 在 `72602-minipc` 仓库根目录先执行 `kubectl -n monitor apply -k scripts/token-traffic/` 生成 `uptime-traffic` ConfigMap，再按 `content/Installation/Monitor/UptimeKuma/_index.md` 应用工作负载。静态文件更新后重启 `deployment/uptime-traffic` 以刷新内存资源。仅更新面板不操作 Kuma PVC。
+
+`uptime-traffic-alidns-snapshot.timer` 每两分钟生成 `/run/uptime-traffic/status.json`。部署前先按私有运维仓库 `services/uptime-traffic/README.md` 启用采集器。Pod 只读挂载专用目录，不要把凭据、日志或控制套接字放入该目录。`configuration.cjs` 仅允许已知字段进入页面；快照缺失、超过 6 分钟、错误或比例不一致时展示未知状态，不会触发任何调权。
 
 ## 离线演练
 

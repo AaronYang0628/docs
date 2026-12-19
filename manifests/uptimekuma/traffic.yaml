@@ -14,6 +14,8 @@ spec:
         app.kubernetes.io/name: uptime-traffic
     spec:
       automountServiceAccountToken: false
+      nodeSelector:
+        kubernetes.io/hostname: 72602-minipc
       containers:
         - name: observer
           # Reuse the pinned Kuma image's Node runtime only.
@@ -47,10 +49,19 @@ spec:
             - name: traffic
               mountPath: /opt/traffic
               readOnly: true
+            # Mount the directory, not a subPath file: the host atomically
+            # replaces status.json. No provider credentials enter the pod.
+            - name: dns-status
+              mountPath: /run/uptime-traffic
+              readOnly: true
       volumes:
         - name: traffic
           configMap:
             name: uptime-traffic
+        - name: dns-status
+          hostPath:
+            path: /run/uptime-traffic
+            type: Directory
 ---
 apiVersion: v1
 kind: Service

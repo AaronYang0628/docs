@@ -9,8 +9,31 @@ function text(tag, value) {
     return el;
 }
 
-function render({ history }) {
+function showConfiguration(config, latest) {
+    const known = ["primary", "changed"].includes(config?.status);
+    const primary = config?.status === "primary";
+    const confirmed = latest?.results.length === 2 && latest.results.every(r =>
+        r.answers.length === 1 && r.answers[0].address === "47.110.67.161" &&
+        (config?.ttl == null || config.ttl === r.answers[0].ttl));
+    byId("provider").textContent = primary ? "仅 47" : known ? "偏离预期" :
+        config?.status === "stale" ? "采集超时" : "尚未确认";
+    byId("provider").classList.toggle("warn", !primary);
+    byId("primary").textContent = `47 · ${known ? config.primaryPercent + "%" : "—"}`;
+    byId("secondary").textContent = `115 · ${known ? config.secondaryPercent + "%" : "—"}`;
+    byId("allocation").hidden = !known;
+    if (known) byId("allocation").value = config.primaryPercent;
+    byId("verified").textContent = known ? `AliDNS 读取于 ${time(config.observedAt)}` : "";
+    byId("policy").textContent = known ?
+        `权重解析${config.weighted === null ? "状态未知" : config.weighted ? "已启用" : "未启用"} · TTL ${config.ttl ?? "—"} 秒` :
+        "当前没有可信的配置快照，不能用 DNS 采样比例代替云端配置。";
+    byId("consistency").textContent = !known || !latest ? "未知" : primary && confirmed ? "两台均确认 47" : "需复核";
+    byId("drift").textContent = known && !primary ? "云端配置已偏离 47 独占目标，请检查解析记录。" :
+        primary && latest && !confirmed ? "权威 DNS 尚未全部确认 47 和 TTL，请检查下方应答。" : "";
+}
+
+function render({ history, config }) {
     const latest = history.at(-1);
+    showConfiguration(config, latest && Date.now() - latest.at <= 150000 ? latest : null);
     if (!latest || Date.now() - latest.at > 150000) throw new Error("no recent samples");
     const addresses = new Set(latest.results.flatMap(r => r.answers.map(a => a.address)));
     const partial = latest.results.some(r => !r.answers.length);
@@ -56,6 +79,7 @@ async function refresh() {
         if (!response.ok) throw new Error("sampling unavailable");
         render(await response.json());
     } catch {
+        showConfiguration(null, null);
         byId("notice").textContent = "暂无新鲜样本。下方如有数据，仅为上一次结果。";
         byId("state").textContent = "未知";
     } finally {
