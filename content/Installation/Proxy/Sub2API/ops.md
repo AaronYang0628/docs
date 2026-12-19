@@ -509,13 +509,12 @@ unset SUB2API_API_TOKEN MODEL_ID
 ### Sub2API Helper
 
 The current Helper image is
-`ghcr.io/aaronyang0628/sub2api-helper:sha-0c8b6846e3204ec02178a0a27378ff7b5adfc897`
-(GitOps commit `ec7a72795f04c9033ee04031a76b14399ece7375`). Its verified OCI
-index digest is
-`sha256:bf4aa37528b331708f223591729f7800bd87666fe9deb4c3669cfb1503405b7b`;
+`ghcr.io/aaronyang0628/sub2api-helper:0.2.30` (GitOps commit
+`45176b7ca0f3dfdef0569db2b350848ebc5cfdc8`). Its verified OCI index digest is
+`sha256:fcc71c1a1179e552bae3b0e5b100742eca21fd0192155a2efb01898746c17700`;
 the Linux amd64 child manifest is
-`sha256:e10c642de6a7c878d91fcb9e82611d70d839cf86323a3acda88f3d9cc70d6f6d`.
-The Sub2API chart is currently `0.1.34`.
+`sha256:7053ab9490060da3f3f78840044da8e905f99d75420e3a98e2061ec510b3e103`.
+The Sub2API chart is currently `0.1.35`.
 
 Check browser injection and public settings with their expected `Accept`
 headers. The HTML root has exactly two literal
@@ -1279,6 +1278,51 @@ the current Helper data and pairing the previous image with a restored copy of
 the matching pre-upgrade archive above. Never run the previous image against
 potentially migrated data; follow the
 [upstream Helper recovery guidance](https://github.com/AaronYang0628/sub2api-helper/blob/0c8b6846e3204ec02178a0a27378ff7b5adfc897/docs/deployment.md#升级与回滚).
+
+#### Verified Helper deployment: 2026-12-19
+
+Official Helper [release `v0.2.30`](https://github.com/AaronYang0628/sub2api-helper/releases/tag/v0.2.30)
+is from source commit `a85fb75cb8e3d4e5e8661fb4b676541550456213`. Test and build
+run `50422225327` and aligned release publish run `50423383392` succeeded.
+GitOps commit `45176b7ca0f3dfdef0569db2b350848ebc5cfdc8` changed only the Helper
+image to `ghcr.io/aaronyang0628/sub2api-helper:0.2.30`. The verified OCI index
+digest is `sha256:fcc71c1a1179e552bae3b0e5b100742eca21fd0192155a2efb01898746c17700`,
+with amd64 manifest
+`sha256:7053ab9490060da3f3f78840044da8e905f99d75420e3a98e2061ec510b3e103`.
+
+Release highlights include per-page loading and asset cache/compression
+optimizations, group break-even and OpenDesign/OpenScale expense tools, polls,
+execution archive/review, and handbook Markdown support. The release adds
+`polls_questions`, `polls_votes`, and `polls_tallies`; follow the
+[upstream upgrade instructions](https://github.com/AaronYang0628/sub2api-helper/blob/v0.2.30/docs/deployment.md),
+which require backing up both the Helper database and key.
+
+The single protected pre-upgrade backup
+`/home/aaron/Ops/backups/sub2api-helper/preupgrade-20261219T011938Z.tar`
+was mode `600`, 11,704,320 bytes, SHA-256
+`2307a08d71e5c623aacc24ad044fd679eddc675eb477e9274a55ed6324961746`. It includes
+`data/helper.db`, its matching key, and price catalog cache; SQLite integrity
+passed. Consistent read counts for `gallery_runs`, `gallery_rounds`, and
+`benchmark_runs` were all zero.
+
+By `01:22Z`, `ops-docs` and `sub2api` were `Synced/Healthy`, with the docs
+operation `Succeeded`; the Sub2API chart was `0.1.35`. Helper Pod
+`sub2api-helper-648f559dcb-nl4fm` was Ready 1/1 with zero restarts and ran the
+verified index digest. The Helper data PVC remained Bound with its existing UID.
+Internal and public health returned HTTP 200, Helper health reported `0.2.30`,
+and SQLite `quick_check` passed with the poll tables present. Public setup
+returned 200; unauthenticated portal, admin, and poll routes returned 401. Nine
+static asset checks matched release hashes; `polls.js` returned gzip encoding
+and an ETag, and a matching `If-None-Match` request returned 304. Sub2API and
+dedicated Redis were Ready at verification time. Four Helper health samples
+returned 503 from `01:22:39Z` through `01:22:48Z`, then recovered at
+`01:22:51Z`; all 143 Sub2API `/health` samples through `01:24:28Z` returned 200.
+
+For configuration rollback, revert
+`45176b7ca0f3dfdef0569db2b350848ebc5cfdc8`. Actual data recovery must restore
+the pre-upgrade snapshot and pair it with the old image; do not run the old
+image against data containing the new polls tables. See the
+[upstream recovery instructions](https://github.com/AaronYang0628/sub2api-helper/blob/v0.2.30/docs/deployment.md#upgrade-and-rollback).
 
 Git commit `f938da3` adds the separate Git-owned
 `manifests/sub2api-helper-ingress.yaml`, included by
