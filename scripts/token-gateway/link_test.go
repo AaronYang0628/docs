@@ -37,7 +37,14 @@ func TestPrivateLink(t *testing.T) {
 		t.Fatal("no candidate identity")
 	}
 	roots := pool(filepath.Join(dir, "ca"))
-	const address = "127.0.0.1:19841"
+	address, backup := "127.0.0.1:19841", "127.0.0.1:19845"
+	switch os.Getenv("CANDIDATE_LINK_INSTANCE") {
+	case "":
+	case "wrq":
+		address, backup = "127.0.0.1:19851", "127.0.0.1:19855"
+	default:
+		t.Fatal("unknown candidate test pair")
+	}
 	var stats counters
 	if side == "origin" {
 		var canceled, dropped atomic.Int32
@@ -99,7 +106,6 @@ func TestPrivateLink(t *testing.T) {
 		return
 	}
 	cfg := clientTLS(true, site, roots, identity)
-	backup := "127.0.0.1:19845"
 	// Check the private fixture on both paths before uploading even fake data.
 	for _, addr := range []string{address, backup} {
 		tr := linkTransport(addr, "", cfg)

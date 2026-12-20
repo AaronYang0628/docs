@@ -74,16 +74,17 @@ disposable local fixture: `RELAY_LOAD_TEST=1 GOMEMLIMIT=320MiB GOMAXPROCS=2 go t
 
 Run from the docs repository root in an interactive terminal. The client makes
 a direct TCP connection to the selected IP and uses `token.72602.space` for
-Host, SNI and strict TLS. On `72602-minipc` it also checks the installed 115
-leaf against the dedicated local public certificate. It never follows
+Host, SNI and strict TLS. On `72602-minipc` it also checks the installed
+115 or 120 leaf against that entry's local public certificate. It never follows
 redirects, falls back to another IP or retries inference.
 
 ```bash
 python3 -IB scripts/token-gateway/probe.py --entry 115
+python3 -IB scripts/token-gateway/probe.py --entry 120
 python3 -IB scripts/token-gateway/probe.py --entry 115 --call --pad
 ```
 
-The first command checks health only. The second prompts for a Sub2API user
+The first two commands check health only. The third prompts for a Sub2API user
 key, lists models, and asks for confirmation before one billable streaming
 request. Select a Chat Completions model or add `--protocol responses` for
 Responses. `--model ID` skips discovery. `--pad` adds insignificant JSON

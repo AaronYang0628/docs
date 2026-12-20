@@ -15,8 +15,11 @@ import warnings
 
 
 HOST = "token.72602.space"
-ENTRIES = {"47": "47.110.67.161", "115": "115.29.224.174"}
-LEAF = Path.home() / ".local/state/token-secondary/acme/state/current-cert.pem"
+ENTRIES = {"47": "47.110.67.161", "115": "115.29.224.174", "120": "120.55.74.105"}
+LEAVES = {
+    "115": Path.home() / ".local/state/token-secondary/acme/state/current-cert.pem",
+    "120": Path.home() / ".local/state/token-wrq/current-cert.pem",
+}
 
 
 class PinnedHTTPS(http.client.HTTPSConnection):
@@ -24,8 +27,8 @@ class PinnedHTTPS(http.client.HTTPSConnection):
         self.ip = ENTRIES[entry]
         # All clients verify the public CA and TLS hostname. The deployment
         # host additionally checks the exact leaf recorded by its ACME timer.
-        pinned = entry == "115" and socket.gethostname() == "72602-minipc"
-        self.leaf = ssl.PEM_cert_to_DER_cert(LEAF.read_text()) if pinned else None
+        pinned = entry in LEAVES and socket.gethostname() == "72602-minipc"
+        self.leaf = ssl.PEM_cert_to_DER_cert(LEAVES[entry].read_text()) if pinned else None
         super().__init__(HOST, timeout=120, context=ssl.create_default_context())
 
     def connect(self):
