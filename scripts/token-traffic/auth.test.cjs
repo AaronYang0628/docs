@@ -6,6 +6,7 @@ const { assets, handler } = require("./observer.cjs");
 const origin = "https://uptime.72602.space";
 const login = { origin, "x-traffic-session": "1", authorization: "Bearer unit.test.fixture" };
 const files = assets();
+const nodeLimit = `/traffic/nodes/${"a".repeat(64)}/e04/limit`;
 
 function app(verify, operator) {
     const serve = handler(files, guard(verify, operator));
@@ -39,11 +40,12 @@ test("gateway and rollout writes require a verified pinned operator and same-ori
         const request = app(() => true, () => admin);
         const auth = await request("/traffic/session", "POST", login);
         const cookie = auth.headers["Set-Cookie"].split(";")[0];
-        for (const path of ["/traffic/limit", "/traffic/wrq-limit", "/traffic/rollout"]) {
+        for (const path of ["/traffic/limit", "/traffic/wrq-limit", "/traffic/rollout", nodeLimit]) {
             assert.equal((await request(path, "POST")).status, 401);
             assert.equal((await request(path, "POST", { cookie, origin })).status, 403);
             assert.equal((await request(path, "POST", { cookie, origin: "https://example.org", "x-traffic-control": "1" })).status, 403);
-            assert.equal((await request(path, "POST", { cookie, origin, "x-traffic-control": "1" })).status, admin ? 400 : 403);
+            assert.equal((await request(path, "POST", { cookie, origin, "x-traffic-control": "1" })).status,
+                admin ? (path === nodeLimit ? 409 : 400) : 403);
         }
     }
 });

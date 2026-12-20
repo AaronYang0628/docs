@@ -38,12 +38,17 @@ func TestPrivateLink(t *testing.T) {
 	}
 	roots := pool(filepath.Join(dir, "ca"))
 	address, backup := "127.0.0.1:19841", "127.0.0.1:19845"
-	switch os.Getenv("CANDIDATE_LINK_INSTANCE") {
+	switch instance := os.Getenv("CANDIDATE_LINK_INSTANCE"); instance {
 	case "":
 	case "wrq":
 		address, backup = "127.0.0.1:19851", "127.0.0.1:19855"
 	default:
-		t.Fatal("unknown candidate test pair")
+		slot, ok := fleetSlot(instance)
+		if !ok {
+			t.Fatal("unknown candidate test pair")
+		}
+		base := 21000 + 10*slot
+		address, backup = fmt.Sprintf("127.0.0.1:%d", base+1), fmt.Sprintf("127.0.0.1:%d", base+5)
 	}
 	var stats counters
 	if side == "origin" {

@@ -8,9 +8,7 @@
     const volume = n => mib(n) < 1024 ? mb(n) : `${(mib(n) / 1024).toFixed(1)} GiB`;
     const number = n => n === null ? "—" : n.toLocaleString("zh-CN");
     const rate = n => n === null ? "—" : `${n.toFixed(2)} Mbps`;
-    // Provisioned outbound capacity, independent of observed eth0 peaks.
-    const outboundMbps = { "47": 10, "115": 3, "120": 3 };
-    const colors = { "47": "a", "115": "b", "120": "c" };
+    let fleet = null, entries = {}, colors = {}, shares = null, weights = null;
     const clock = at => new Date(at).toLocaleTimeString("zh-CN", { hour12: false });
     const percent = n => n === null ? "—" : `${n.toFixed(1)}%`;
     const available = d => `${Math.round(mib(d.latest.available))} MiB`;
@@ -18,14 +16,8 @@
     const total = (a, b) => a == null || b == null ? null : a + b;
     const saving = t => t.plain ? percent((1 - t.wire / t.plain) * 100) : "—";
     const usage = p => `${p.active} / ${p.limit} · ${percent(p.active / p.limit * 100)}`;
-    const endpoints = { "47": "primary-load.json", "115": "load.json" };
-    const tabs = [...document.querySelectorAll("button[data-view]")];
+    let tabs = [], hosts = {}, relays = {};
     let view = "compare";
-    try {
-        const saved = sessionStorage.getItem("uptime-load-view");
-        if (Object.hasOwn(endpoints, saved)) view = saved;
-    } catch { /* storage may be disabled */ }
-    const hosts = {};
     const incidents = find("failures");
     const incidentFilter = find("incident-filter");
     const incidentTime = new Intl.DateTimeFormat("zh-CN", {
@@ -37,10 +29,6 @@
         ["busy", "入口并发拒绝 503"], ["busy", "回源并发拒绝 503"],
         ["upstream", "上游 HTTP 5xx"], ["decode", "回源解压校验失败"],
     ];
-    const relays = {
-        "115": { prefix: "", setting: null, pending: null, writing: false, result: "" },
-        "120": { prefix: "wrq-", setting: null, pending: null, writing: false, result: "" },
-    };
     let incidentLimit = 30;
     let busy = false;
     const select = find("limit-select");
@@ -55,7 +43,7 @@
 
     function outbound(id, current) {
         const value = make("span", rate(current), "outbound");
-        value.append(make("span", ` / ${rate(outboundMbps[id])}`, "bandwidth-cap"));
+        value.append(make("span", ` / ${rate(entries[id].mbps)}`, "bandwidth-cap"));
         value.title = "网卡实时出站 / 公网标称带宽";
         return value;
     }
@@ -110,7 +98,7 @@
         const more = find("incident-more");
         const period = find("incident-period");
         const coverage = find("incident-coverage");
-        const id = view === "120" ? "120" : "115";
+        const id = relays[view] ? view : Object.keys(relays)[0];
         find("incident-host").textContent = id;
         const data = relays[id].incidents;
         list.replaceChildren();
@@ -167,7 +155,8 @@
     find("incident-more").onclick = () => { incidentLimit += 30; showIncidents(); };
     function focusIncidents() {
         if (location.hash !== "#failures") return;
-        if (view === "47") view = "115";
+        if (!fleet) return;
+        if (!relays[view]) view = Object.keys(relays)[0];
         incidents.open = true;
         render();
         incidents.scrollIntoView({ block: "start" });
@@ -285,16 +274,22 @@
             node.setting = null;
         } finally {
             node.writing = false;
-            if (view === id) showLimit();
+            if (view === id && node === relays[id]) showLimit();
             refreshLoad();
         }
     };
 
-    function compareCard(id, data) {
+    function compareCard(id, data, budget) {
         const card = find("host-" + id);
         const title = make("div", "", "row");
-        title.append(make("h2", id === "47" ? "47 · 常规入口" : `${id} · 压缩入口`, colors[id]));
+        title.append(make("h2", `${id} · ${relays[id] ? "压缩" : "常规"}入口`, colors[id]));
         card.replaceChildren(title);
+        const { address, dns, mbps, plannedMbps } = entries[id];
+        const allocation = !dns ? "待接入" : !shares ? "权重未知" : shares[id] ? `DNS ${shares[id]}%` : "已暂停";
+        card.append(make("small", `${address} · ${allocation}` +
+            (mbps !== plannedMbps ? ` · 应急 ${mbps}M / 规划 ${plannedMbps}M` : ""), "node-meta"));
+        if (budget) card.append(make("small", `20 分钟出站 P95 · ${rate(budget.tx)} · 规划带宽的 ${percent(budget.tx * 100 / plannedMbps)}`,
+            budget.tx >= 0.85 * plannedMbps ? "warn" : ""));
         if (!data) {
             card.append(make("p", "采集不可用，暂停显示该机数据。", "warn"));
             return;
@@ -312,7 +307,7 @@
             cell.append(make("small", label), reading);
             grid.append(cell);
         }
-        card.append(grid, make("p", `总内存 ${mb(data.total)} · ${id === "47" ? "HAProxy" : "压缩网关"} ${mb(data.edge.current)}`));
+        card.append(grid, make("p", `总内存 ${mb(data.total)} · ${relays[id] ? "压缩网关" : "HAProxy"} ${mb(data.edge.current)}`));
         const t = data.totals;
         const stats = make("div", "", "compare-stats gateway-stats");
         const values = relays[id] ? [
@@ -335,8 +330,13 @@
     }
 
     function compare() {
+        if (!fleet) return;
         const live = Object.entries(hosts).filter(([, data]) => data);
-        for (const id of Object.keys(endpoints)) compareCard(id, hosts[id]);
+        const { stats, target, reason } = capacityPlan(fleet, weights, hosts);
+        find("capacity-plan").textContent = `只读试算 · ${reason}` + (target ?
+            "：" + Object.keys(target).filter(id => weights[id] !== target[id])
+                .map(id => `${id} ${weights[id]}% → ${target[id]}%`).join("，") + "。未计入回源总容量，不会自动应用。" : "。");
+        for (const id of Object.keys(entries)) compareCard(id, hosts[id], stats[id]);
         const charts = find("compare-plots");
         charts.replaceChildren();
         find("compare-range").textContent = "";
@@ -445,7 +445,7 @@
     }
 
     function details(data) {
-        const primary = view === "47";
+        const primary = !relays[view];
         const { edge, direct, latest, history } = data;
         find("web-counters").hidden = !primary;
         find("relay-counters").hidden = primary;
@@ -482,13 +482,14 @@
     }
 
     function render() {
+        if (!fleet) return;
         for (const button of tabs) button.setAttribute("aria-pressed", String(button.dataset.view === view));
         const both = view === "compare";
-        incidents.hidden = view === "47";
+        incidents.hidden = !both && !relays[view];
         if (!incidents.hidden) showIncidents();
         find("comparison").hidden = !both;
         find("metric-body").hidden = both || !hosts[view];
-        const visible = both ? Object.keys(endpoints) : [view];
+        const visible = both ? Object.keys(entries) : [view];
         const messages = [];
         for (const id of visible) {
             const warning = hosts[id] ? warnings(hosts[id]) : "没有最近 35 秒内的有效快照。";
@@ -496,54 +497,102 @@
         }
         put("warning", messages.join(" "));
         put("time", both ? "每 10 秒采集" : hosts[view] ? `采样于 ${clock(hosts[view].at)}` : "");
-        put("state", both ? (messages.length ? "请检查" : endpoints["120"] ? "三台采集中" : "两台采集中") :
+        put("state", both ? `${visible.filter(id => hosts[id]).length}/${visible.length} 台有数据` :
             hosts[view] ? memoryLabel(hosts[view]) : "数据不可用");
         find("metric-state").classList.toggle("locked", messages.length > 0);
         if (both) compare();
         else if (hosts[view]) details(hosts[view]);
     }
 
-    async function read(id, url) {
+    async function read(id, url, output) {
         try {
             const res = await fetch(url, { cache: "no-store", credentials: "same-origin",
                 redirect: "error", signal: AbortSignal.timeout(6000) });
             if (res.status === 401) { location.replace("/dashboard?traffic=dns"); return; }
             if (!res.ok) throw new Error("unavailable");
             const data = await res.json();
-            hosts[id] = data.status === "ok" ? data : null;
-            if (id === "120" && !endpoints[id] && ["ok", "stale"].includes(data.status)) {
-                endpoints[id] = url;
-                document.querySelector('[data-view="120"]').hidden = false;
-                document.querySelector('[data-view="compare"]').textContent = "三机对比";
-                document.querySelector(".load-tabs").classList.add("has-wrq");
-                document.querySelector(".compare-cards").classList.add("has-wrq");
-                find("host-120").hidden = find("wrq-legend").hidden = false;
-                await Promise.all([readLimit(relays[id]), readIncidents(relays[id])]);
-            }
+            output[id] = data.status === "ok" ? data : null;
         } catch {
-            hosts[id] = null;
+            output[id] = null;
         }
     }
+    async function readDetails() {
+        // Only fetch the selected entry's 24-hour history and admin setting.
+        const relay = view === "compare" ? Object.values(relays)[0] : relays[view];
+        if (relay) await Promise.all([readLimit(relay), readIncidents(relay)]);
+    }
     async function refreshLoad() {
-        if (busy || document.hidden) return;
+        if (!fleet || busy || document.hidden) return;
+        const current = fleet;
         busy = true;
-        const nodes = Object.keys(endpoints).filter(id => relays[id]);
-        await Promise.all([
-            read("47", endpoints["47"]), read("115", endpoints["115"]), read("120", "wrq-load.json"),
-            ...nodes.flatMap(id => [readLimit(relays[id]), readIncidents(relays[id])]),
-        ]);
+        await Promise.all([readDetails(), ...fleet.nodes.map(({ id }) =>
+            read(id, `nodes/${fleet.revision}/${id}/load.json`, hosts))]);
+        if (current !== fleet) return;
         busy = false;
         render();
     }
-    for (const button of tabs) button.onclick = () => {
-        view = button.dataset.view;
-        try { sessionStorage.setItem("uptime-load-view", view); } catch { /* optional */ }
-        find("metric-activity").open = false;
-        render();
-    };
+    function install(next) {
+        fleet = next;
+        entries = {}; colors = {}; hosts = {}; relays = {};
+        busy = false;
+        const bar = document.querySelector(".load-tabs");
+        const cards = document.querySelector(".compare-cards");
+        tabs = [bar.querySelector('[data-view="compare"]')];
+        bar.replaceChildren(...tabs);
+        cards.replaceChildren();
+        find("host-legend").replaceChildren();
+        find("metric-body").hidden = incidents.hidden = true;
+        find("comparison").hidden = false;
+        find("compare-plots").replaceChildren();
+        if (!fleet) {
+            find("fleet-summary").textContent = "";
+            find("capacity-plan").textContent = "";
+            put("warning", "节点清单不可用。");
+            put("state", "未知");
+            return;
+        }
+        for (const [index, node] of fleet.nodes.entries()) {
+            const { id, mode } = node;
+            entries[id] = node;
+            colors[id] = "abcdefghij"[index];
+            if (mode === "relay") relays[id] = {
+                prefix: `nodes/${fleet.revision}/${id}/`, setting: null, pending: null, writing: false, result: "",
+            };
+            const tab = make("button", `${id} · ${relays[id] ? "压缩" : "常规"}`, colors[id]);
+            tab.dataset.view = id;
+            tabs.push(tab);
+            bar.append(tab);
+            const card = make("div", "", "compare-card " + colors[id]);
+            card.id = "host-" + id;
+            cards.append(card);
+            find("host-legend").append(make("span", "● " + id, colors[id]));
+        }
+        const planned = fleet.nodes.filter(n => n.dns).reduce((sum, n) => sum + n.plannedMbps, 0);
+        find("fleet-summary").textContent = `${fleet.nodes.length} 台入口 · ${Object.keys(relays).length} 台压缩 · ` +
+            `已登记 DNS 节点的规划带宽合计 ${planned} Mbps（含共享业务，非可用吞吐）`;
+        view = "compare";
+        try {
+            const saved = sessionStorage.getItem("uptime-load-view");
+            if (Object.hasOwn(entries, saved)) view = saved;
+        } catch { /* storage may be disabled */ }
+        for (const button of tabs) button.onclick = async () => {
+            if (!fleet) return;
+            view = button.dataset.view;
+            try { sessionStorage.setItem("uptime-load-view", view); } catch { /* optional */ }
+            find("metric-activity").open = false;
+            incidentLimit = 30;
+            render();
+            await readDetails();
+            render();
+        };
+        focusIncidents();
+    }
     find("compare-window").onchange = compare;
-    find("refresh").addEventListener("click", refreshLoad);
     window.addEventListener("hashchange", focusIncidents);
-    focusIncidents();
-    refreshLoad();
+    window.addEventListener("traffic-fleet", ({ detail }) => {
+        shares = detail.config?.shares ?? null;
+        weights = detail.config?.weights ?? null;
+        if (!detail.fleet || detail.fleet.revision !== fleet?.revision) install(detail.fleet);
+        refreshLoad();
+    });
 })();

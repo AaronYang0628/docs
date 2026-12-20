@@ -1,0 +1,77 @@
+"use strict";
+
+// Opt in with CHROMIUM=/path/to/chromium. Only the self-contained fixture
+// is served, on an ephemeral loopback port. No access to production routes.
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const { execFile } = require("node:child_process");
+const { promisify } = require("node:util");
+const { createServer } = require("node:http");
+const { page } = require("./fleet-demo.cjs");
+
+async function exercise(count) {
+    const el = id => document.getElementById(id);
+    const assert = (ok, reason) => { if (!ok) throw new Error(reason); };
+    const tick = () => new Promise(resolve => setTimeout(resolve, 50));
+    window.confirm = () => true;
+    try {
+        await tick();
+        assert(document.querySelectorAll(".compare-card").length === count, "cards");
+        assert(document.querySelectorAll("#compare-plots path").length === count * 4, "charts");
+        assert(document.querySelectorAll("#sliders input").length === count - 1, "sliders");
+        assert(el("capacity-plan").textContent.includes("115 承压"), "capacity plan");
+        assert(document.documentElement.scrollWidth <= innerWidth, "overflow");
+        const id = count === 3 ? "120" : "e10";
+        assert(el("slider-" + id).valueAsNumber === (count === 3 ? 50 : 10), "initial");
+        el("pause-" + id).click();
+        el("preview").click();
+        await tick();
+        assert(el("preview-result").textContent.includes("仅预览"), "preview");
+        assert(el("current-shares").textContent.includes(`${id} · ${count === 3 ? 50 : 10}%`), "draft only");
+        el("rollout-apply").click();
+        await tick();
+        assert(el("confirm-rollout").open && el("confirm-to").textContent.includes(`${id} · 0%`), "dialog");
+        el("rollout-confirm").click();
+        await tick();
+        assert(el("current-shares").textContent.includes(`${id} · 0%`), "readback");
+        const tab = async k => { document.querySelector(`[data-view="${k}"]`).click(); await tick(); };
+        await tab(id);
+        el("limit-select").value = "12";
+        el("limit-select").dispatchEvent(new Event("change"));
+        el("limit-apply").click();
+        await tick();
+        assert(el("limit-result").textContent.includes("已生效"), "limit sync");
+        await tab("115");
+        assert(el("limit-select").value === "24" && el("incident-host").textContent === "115", "isolated");
+        await tab(id);
+        assert(el("limit-select").value === "12" && el("incident-host").textContent === id, "paired");
+        await tab("47");
+        assert(el("limit-panel").hidden && !el("web-counters").hidden, "shared entry");
+        el("primary-only").click();
+        await tick();
+        el("rollout-confirm").click();
+        await tick();
+        assert(el("provider").textContent === "仅 47", "rollback");
+        document.body.textContent = "FLEET_OK";
+    } catch (err) {
+        document.body.textContent = `FLEET_ERROR: ${err.message}`;
+    }
+}
+
+for (const [count, width] of [[3, 1366], [10, 1366], [10, 375]]) {
+    test(`isolated Traffic UI: ${count} entries at ${width}px`, { skip: !process.env.CHROMIUM }, async t => {
+        const html = page(count, exercise);
+        const server = createServer((req, res) => {
+            if (req.url !== "/") return res.writeHead(404).end();
+            res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(html);
+        });
+        await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+        t.after(() => server.close());
+        const { stdout } = await promisify(execFile)(process.env.CHROMIUM, [
+            "--headless", "--disable-background-networking", "--disable-gpu", "--no-first-run",
+            `--window-size=${width},900`, "--virtual-time-budget=2000", "--dump-dom",
+            `http://127.0.0.1:${server.address().port}/`,
+        ], { timeout: 20000, maxBuffer: 4000000 });
+        assert.equal(stdout.match(/<body>([^<]{1,160})<\/body>/)?.[1], "FLEET_OK");
+    });
+}

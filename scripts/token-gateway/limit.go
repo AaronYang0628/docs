@@ -247,9 +247,23 @@ func (a *admission) serveLocal(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(a.snapshot())
 }
 
+// Dedicated gateways have a stable slot, independent of their current IP or
+// position in the registry. Reserve the first three slots for existing paths.
+func fleetSlot(instance string) (int, bool) {
+	if len(instance) != 3 || instance[0] != 'e' || instance[1] < '0' || instance[1] > '9' ||
+		instance[2] < '0' || instance[2] > '9' {
+		return 0, false
+	}
+	n, err := strconv.Atoi(instance[1:])
+	return n, err == nil && n >= 4
+}
+
 // Keep each origin's persisted limit and operator socket paired. The old
 // deployment has no instance variable and keeps its existing paths.
 func controlSocket(instance, stateDir string) (string, error) {
+	if _, ok := fleetSlot(instance); ok && stateDir == "/var/lib/token-"+instance+"-limit" {
+		return "/run/token-secondary-control/limit-" + instance + ".sock", nil
+	}
 	switch {
 	case instance == "" && stateDir == "/var/lib/token-secondary-limit":
 		return "/run/token-secondary-control/limit.sock", nil

@@ -66,6 +66,16 @@ section { min-width: 0; margin-bottom: 18px; }
 .a { color: var(--a); }
 .b { color: var(--b); }
 .c { color: var(--c); }
+.d { color: #006ab3; }
+.e { color: #ae355d; }
+.f { color: #4c7516; }
+.g { color: #885121; }
+.h { color: #955095; }
+.i { color: #496378; }
+.j { color: #8b6c00; }
+#current-shares, #sample-shares { gap: 5px 16px; }
+#provider, #draft, #confirm-from, #confirm-to { overflow-wrap: anywhere; }
+#fleet-summary { margin-top: 12px; }
 .measure { margin-top: 18px; font-size: 14px; }
 .measure b { font-size: 19px; }
 meter { display: block; margin-top: 7px; width: 100%; height: 13px; background: var(--b); border: 0; border-radius: 6px; overflow: hidden; appearance: none; }
@@ -102,19 +112,17 @@ hr { border: 0; border-top: 1px solid var(--border); margin: 22px 0; }
 .load-tabs { display: flex; gap: 3px; padding: 4px; border-radius: 12px; background: #eef3fa; }
 .load-tabs button { border: 0; background: transparent; padding: 7px 13px; white-space: nowrap; }
 .load-tabs button[aria-pressed=true] { color: white; background: var(--ink); }
-.load-tabs button[data-view="47"][aria-pressed=true] { background: var(--a); }
-.load-tabs button[data-view="115"][aria-pressed=true] { background: var(--b); }
-.load-tabs button[data-view="120"][aria-pressed=true] { background: var(--c); }
 .load-tabs { flex-wrap: wrap; }
 .compare-cards { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; margin-top: 18px; }
-.compare-card { padding: 16px; border-radius: 12px; background: #eff9f7; border-top: 3px solid var(--a); }
-#host-115 { background: #f5f3ff; border-color: var(--b); }
-#host-120 { background: #fff5ed; border-color: var(--c); }
+.compare-card { padding: 16px; border-radius: 12px; background: color-mix(in srgb, currentColor 6%, white); border-top: 3px solid currentColor; }
+.compare-card .compare-stats { color: var(--ink); }
+.compare-card .row { gap: 4px; }
+.node-meta { display: block; margin-top: 4px; }
 @media (min-width: 980px) {
-  .compare-cards.has-wrq { grid-template-columns: repeat(3, minmax(0,1fr)); }
+  .compare-cards { grid-template-columns: repeat(3, minmax(0,1fr)); }
 }
 @media (max-width: 420px) {
-  .load-tabs.has-wrq { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .load-tabs { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); }
 }
 .compare-stats { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; margin-top: 12px; }
 .compare-stats strong { display: block; font-size: clamp(16px, 2vw, 21px); }

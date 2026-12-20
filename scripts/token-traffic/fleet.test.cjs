@@ -1,0 +1,120 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { Readable } = require("node:stream");
+const { randomUUID } = require("node:crypto");
+const { projectFleet, resources, dnsIds } = require("./fleet.cjs");
+const { administer, preflight } = require("./control.cjs");
+const { project } = require("./configuration.cjs");
+const { capacityPlan } = require("./capacity.js");
+
+const ids = ["47", "115", "120", "e04", "e05", "e06", "e07", "e08", "e09", "e10"];
+const revision = "b".repeat(64);
+const nodes = ids.map((id, i) => ({ id, address: i ? `192.0.2.${i}` : "47.110.67.161",
+    dns: true, mode: i ? "relay" : "passthrough", mbps: i ? 3 : 10, plannedMbps: 3 }));
+const fleet = projectFleet({ revision, nodes });
+const expected = Object.fromEntries(ids.map(id => [id, 10]));
+const target = { ...expected, "47": 15, e04: 0, e10: 15 };
+
+async function send(route, input, rpc, inv = fleet) {
+    const raw = typeof input === "string" ? input : JSON.stringify(input);
+    const req = Readable.from([raw]);
+    req.method = "POST";
+    req.headers = { "content-type": "application/json", "content-length": String(Buffer.byteLength(raw)) };
+    const res = { writeHead(code) { this.code = code; return this; }, end(data) { this.body = JSON.parse(data); } };
+    await (route === "preview" ? preflight : administer)(req, res, "/traffic/" + route, rpc, inv);
+    return res;
+}
+
+test("fleet projects only permitted fields, excludes staged entries and rejects duplicate identities", () => {
+    const change = fields => projectFleet({ revision, nodes: [...nodes.slice(0, -1), { ...nodes.at(-1), ...fields }] });
+    assert.deepEqual(change({ recordId: "private", socket: "rollout" }), fleet);
+    for (const bad of [{ id: "e04" }, { address: nodes[1].address }, { id: "../" }, { mode: "passthrough" },
+        { id: "e01" }, { id: "115" }, { plannedMbps: 10 }, { mbps: 0 }]) assert.equal(change(bad), null);
+    assert.deepEqual(dnsIds(change({ dns: false })), ids.slice(0, -1));
+    assert.equal(projectFleet({ revision, nodes: [...nodes, { ...nodes[9], id: "e11", address: "192.0.2.11" }] }), null);
+    assert.equal(new Set(nodes.map(n => resources(n).prefix)).size, 10);
+});
+
+test("allow ten-node snapshots only with complete, consistent shares and the same generation", () => {
+    const snapshot = { observedAt: 1000, primary: nodes[0].address, weighted: true, ttl: 600, primaryOnly: false,
+        fleet: revision, enabled: Object.fromEntries(ids.map(k => [k, target[k] > 0])), shares: target, weights: target };
+    const read = change => project({ ...snapshot, ...change }, 1200, fleet);
+    assert.deepEqual(read({}).weights, target);
+    for (const diff of [{ fleet: "0".repeat(64) }, { weights: expected }, { shares: { ...target, e05: 0 } },
+        { enabled: { ...snapshot.enabled, e04: true } }, { weights: { ...target, e11: 0 } }, { ttl: 60 }]) {
+        assert.ok(!read(diff).weights);
+    }
+    assert.equal(project(snapshot, 400000, fleet).status, "stale");
+});
+
+test("bound ten-node drafts to the signed-in operator's current inventory and complete readback", async () => {
+    const draft = { expected, target, fleet: revision };
+    const result = await send("preview", draft, (path, v) => {
+        assert.equal(path, "/preview");
+        return { code: 200, data: { ...v, locked: true, reason: "acceptance_required" } };
+    });
+    assert.equal(result.code, 200);
+    const body = { ...draft, requestId: randomUUID() };
+    assert.ok(JSON.stringify(body).length > 256);
+    const call = (status, weights) => send("rollout", body, (socket, path, v) => {
+        assert.equal(socket, "rollout");
+        if (path === "/status") return { code: 200, data: { enabled: true, nodes: ids, fleet: status } };
+        assert.equal(status, revision);
+        assert.deepEqual(v, body);
+        return { code: 200, data: { weights } };
+    });
+    assert.equal((await call("c".repeat(64), target)).code, 423);
+    assert.equal((await call(revision, expected)).code, 503);
+    assert.deepEqual((await call(revision, target)).body, { weights: target });
+    const blocked = () => assert.fail("unexpected socket access");
+    assert.equal((await send("rollout", { ...body, fleet: "a".repeat(64) }, blocked)).code, 409);
+    assert.equal((await send("rollout", JSON.stringify(body).replace('"e10":10', '"e10":1,"e10":10'), blocked)).code, 400);
+    assert.equal((await send("rollout", body, blocked, null)).code, 423);
+});
+
+test("per-node limits never reach a foreign or unregistered socket", async () => {
+    const input = { limit: 14, revision: 4 };
+    const seen = [];
+    const rpc = socket => {
+        seen.push(socket);
+        return { code: 202, data: { limit: 14, revision: 5, synced: false } };
+    };
+    for (const id of ids.slice(1)) {
+        assert.equal((await send(`nodes/${revision}/${id}/limit`, input, rpc)).code, 202);
+    }
+    for (const path of [`nodes/${revision}/47/limit`, `nodes/${revision}/e11/limit`,
+        `nodes/${revision}/../limit`, `nodes/${"f".repeat(64)}/e04/limit`]) {
+        assert.ok([404, 409].includes((await send(path, input, rpc)).code));
+    }
+    assert.deepEqual(seen, ["limit", "limit-wrq", ...ids.slice(3).map(id => "limit-" + id)]);
+});
+
+test("capacity planning uses the long-term 3M budget and only distributes to healthy active relays", () => {
+    const now = 1800000000000;
+    const hosts = Object.fromEntries(ids.map(id => [id, {
+        at: now, memoryState: "normal", latest: { limit: 24 }, totals: { originLimit: 24, wgUp: 1, sshUp: 1 },
+        history: Array.from({ length: 121 }, (_, i) =>
+            [now - 10000 * (120 - i), 2, 1, 0, 1, 1, 20, 1, id === "47" ? 2.8 : 0.5, 2, 24, 0, 0, 0, 0, 0]),
+    }]));
+    const weights = Object.freeze({ ...expected, "47": 20, e04: 0 });
+    const plan = () => capacityPlan(fleet, weights, hosts, now).target;
+    const result = plan();
+    assert.equal(result["47"], 15);
+    assert.equal(result.e04, 0);
+    assert.equal(Object.values(result).reduce((a, b) => a + b), 100);
+    assert.equal(Object.values(result).filter(n => n === 11).length, 5);
+    for (const row of hosts["47"].history) row[8] = 0.2;
+    for (const row of hosts["120"].history) row[9] = 23;
+    assert.equal(plan()["47"], 20);
+    assert.equal(plan()["120"], 5);
+    hosts.e08.history[9][12] = null;
+    assert.equal(plan(), null);
+    hosts.e08.history[9][12] = 1;
+    assert.equal(plan(), null);
+    hosts.e08.history[9][12] = 0;
+    hosts.e08.at -= 36000;
+    assert.equal(plan(), null);
+    hosts.e08.at = now;
+    hosts.e08.totals.originLimit = 12;
+    assert.equal(plan(), null);
+});

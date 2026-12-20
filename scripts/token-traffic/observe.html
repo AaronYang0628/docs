@@ -5,8 +5,9 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Token 入口监测 · Uptime</title>
   <link rel="stylesheet" href="panel.css">
-  <script src="observe.js" defer></script>
+  <script src="capacity.js" defer></script>
   <script src="load.js" defer></script>
+  <script src="observe.js" defer></script>
 </head>
 <body>
   <header>
@@ -31,16 +32,13 @@
     <section id="live">
       <div class="row">
         <div class="load-tabs" role="group" aria-label="负载视图">
-          <button data-view="compare" aria-pressed="true">双机对比</button>
-          <button data-view="47" aria-pressed="false">47 · 常规</button>
-          <button data-view="115" aria-pressed="false">115 · 压缩</button>
-          <button data-view="120" aria-pressed="false" hidden>120 · 压缩</button>
+          <button data-view="compare" aria-pressed="true">集群对比</button>
         </div>
         <div class="tools"><small id="metric-time"></small><strong class="badge" id="metric-state">加载中</strong></div>
       </div>
       <p id="metric-warning" class="warn" role="status"></p>
       <details id="failures">
-        <summary><span id="incident-host">115</span> · 异常记录 <span id="incident-summary">正在读取…</span></summary>
+        <summary><span id="incident-host"></span> · 异常记录 <span id="incident-summary">正在读取…</span></summary>
         <div class="row incident-tools">
           <small id="incident-period"></small>
           <select id="incident-filter" aria-label="筛选异常记录">
@@ -53,19 +51,17 @@
           </select>
         </div>
         <p id="incident-coverage" class="metrics-note"></p>
-        <ol id="incident-list" aria-label="115 异常区间，最新在前"></ol>
+        <ol id="incident-list" aria-label="异常区间，最新在前"></ol>
         <button id="incident-more" hidden>加载更多</button>
         <p class="metrics-note">约 10 秒一个区间，两端可能记录同一请求。候选 ID 来自共享 Ingress 同期唯一匹配的异常，不能确认走了 115。忽略 HTTP 400，保留 499。入口压缩失败暂无独立计数。</p>
       </details>
       <div id="comparison">
-        <div class="compare-cards">
-          <div class="compare-card" id="host-47"></div>
-          <div class="compare-card" id="host-115"></div>
-          <div class="compare-card" id="host-120" hidden></div>
-        </div>
+        <div id="fleet-summary" class="metrics-note"></div>
+        <div id="capacity-plan" class="metrics-note" role="status"></div>
+        <div class="compare-cards"></div>
         <div class="row trend-title">
           <h3>整机趋势 <small id="compare-range"></small></h3>
-          <div class="legend"><span class="a">● 47</span><span class="b">● 115</span><span class="c" id="wrq-legend" hidden>● 120</span>
+          <div class="legend"><span class="legend" id="host-legend"></span>
             <select id="compare-window" aria-label="对比时间范围">
               <option value="5">近 5 分钟</option>
               <option value="15" selected>近 15 分钟</option>
@@ -97,7 +93,7 @@
         </div>
         <div id="limit-panel" hidden>
           <div class="row">
-            <div><h3 id="limit-title">并发管理 · 115 与回源端</h3><p id="limit-status"></p></div>
+            <div><h3 id="limit-title">并发管理</h3><p id="limit-status"></p></div>
             <div class="tools">
               <label for="limit-select">目标并发</label>
               <select id="limit-select" disabled></select>
@@ -132,11 +128,9 @@
       <section>
         <div class="row"><h2>生产解析配置</h2><strong class="badge" id="provider">核对中</strong></div>
         <div class="measure">
-          <div class="row"><b class="a" id="primary">47 · —</b><b class="b" id="secondary">115 · —</b><b class="c" id="wrq">120 · —</b></div>
+          <div class="legend" id="current-shares"></div>
           <div class="shares" id="allocation" hidden>
-            <svg viewBox="0 0 100 1" preserveAspectRatio="none" aria-hidden="true">
-              <rect class="a" height="1"/><rect class="b" height="1"/><rect class="c" height="1"/>
-            </svg>
+            <svg viewBox="0 0 100 1" preserveAspectRatio="none" aria-hidden="true"></svg>
           </div>
         </div>
         <div class="row trend-title"><p id="policy"></p><small id="verified"></small></div>
@@ -144,25 +138,13 @@
         <div class="row trend-title"><h3>解析一致性</h3><strong id="consistency">—</strong></div>
         <hr>
         <h3 id="rollout-stage">压缩入口 · 定向验收</h3>
-        <p id="last-validation">尚无定向 HTTPS 验收结果。</p>
-        <p id="wrq-validation"></p>
+        <div id="validations"></div>
         <small>检查首页、登录页、Helper 和 API 鉴权，不含实际登录。</small>
       </section>
       <section id="weights">
         <div class="row"><h2>调整 DNS 权重</h2><strong class="badge locked" id="control-state">核对中</strong></div>
-        <p id="reason">分别调整 115 和 120，剩余比例归 47（至少 1%）。设为 0 可暂停单个入口。确认前仅修改草稿。</p>
-        <div class="weight-edit b">
-          <label for="slider">115</label>
-          <input id="slider" type="range" min="0" max="99" step="1" value="0" disabled>
-          <output id="draft-115" for="slider">—</output>
-          <button id="pause-115" disabled>暂停</button>
-        </div>
-        <div class="weight-edit c">
-          <label for="wrq-slider">120</label>
-          <input id="wrq-slider" type="range" min="0" max="99" step="1" value="0" disabled>
-          <output id="draft-120" for="wrq-slider">—</output>
-          <button id="pause-120" disabled>暂停</button>
-        </div>
+        <p id="reason">剩余比例归 47（至少 1%）。设为 0 可暂停单个入口。确认前仅修改草稿。</p>
+        <div id="sliders"></div>
         <div class="row"><b id="draft">—</b><button id="reset-draft" disabled>重置</button></div>
         <div class="pair"><button id="preview" disabled>预检配比</button><button id="rollout-apply" class="primary" disabled>应用配比</button></div>
         <p id="preview-result" role="status"></p>
@@ -187,15 +169,13 @@
         <div class="measure">
           <div class="row"><h3>最近一小时 · 单地址应答占比</h3><small id="count"></small></div>
           <div class="shares" id="split" hidden>
-            <svg viewBox="0 0 100 1" preserveAspectRatio="none" aria-hidden="true">
-              <rect class="a" height="1"/><rect class="b" height="1"/><rect class="c" height="1"/>
-            </svg>
+            <svg viewBox="0 0 100 1" preserveAspectRatio="none" aria-hidden="true"></svg>
           </div>
-          <div class="row legend"><span class="a" id="a">47 · —</span><span class="b" id="b">115 · —</span><span class="c" id="c">120 · —</span></div>
+          <div class="legend" id="sample-shares"></div>
         </div>
         <hr>
         <p id="missing"></p>
-        <p>DNS 应答比例不代表业务请求量。47 的全站 443 连接数不能用于计算三个入口的 Token 请求占比。</p>
+        <p>DNS 应答比例不代表业务请求量。47 的全站 443 连接数不能用于计算各入口的 Token 请求占比。</p>
       </section>
       <section>
         <div class="row"><h2>权威 DNS</h2><small>耗时仅指 DNS 查询</small></div>

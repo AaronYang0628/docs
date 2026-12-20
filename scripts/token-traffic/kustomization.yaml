@@ -8,9 +8,11 @@ configMapGenerator:
     files:
       - observer.cjs
       - auth.cjs
+      - fleet.cjs
       - configuration.cjs
       - control.cjs
       - load.cjs
+      - capacity.js
       - load.js
       - observe.html
       - observe.js

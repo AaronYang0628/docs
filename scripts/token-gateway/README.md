@@ -60,6 +60,14 @@ The independent WRQ origin sets `TOKEN_LIMIT_INSTANCE=wrq`, uses its own
 `token-wrq-limit` state directory and `limit-wrq.sock`, and requires a
 dedicated trust root, two separate return identities and its own leafs.
 
+The offline fleet build also accepts dedicated slots `e04`–`e99` (at most
+ten entries in the inventory). A slot such as `e04` must match both
+`/var/lib/token-e04-limit` and `limit-e04.sock`. Its private test uses
+`CANDIDATE_LINK_INSTANCE=e04`; both ends derive the same loopback returns
+`21041` and `21045`. Each slot has a separate origin and link identity.
+The existing 115/120 paths stay compatible. The base slot number plus the
+inventory entry is not a command to connect, issue a certificate or publish.
+
 Both relays default to 12 in flight without configuration. The production
 origin's systemd-activated local socket accepts versioned 8–24 changes from
 the Uptime observer UID only. The edge reads and acknowledges the current

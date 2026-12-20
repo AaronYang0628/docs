@@ -2,9 +2,11 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { Readable } = require("node:stream");
 const { preflight, administer } = require("./control.cjs");
+const fleet = { revision: "a".repeat(64), nodes: ["47", "115", "120"].map(id => ({ id, dns: true })) };
 
 async function check(input, call, route = "/traffic/preview") {
-    const body = JSON.stringify(input);
+    const body = JSON.stringify(["/traffic/preview", "/traffic/rollout"].includes(route) ?
+        { ...input, fleet: fleet.revision } : input);
     const req = Readable.from([body]);
     req.method = "POST";
     req.headers = { "content-type": "application/json", "content-length": String(body.length) };
@@ -13,7 +15,7 @@ async function check(input, call, route = "/traffic/preview") {
         end(data) { this.data = JSON.parse(data); },
     };
     const run = ["/traffic/limit", "/traffic/wrq-limit", "/traffic/rollout"].includes(route) ? administer : preflight;
-    await run(req, res, route, call);
+    await run(req, res, route, call, fleet);
     return res;
 }
 
@@ -45,7 +47,7 @@ test("WRQ writes are pinned to their own socket; an outage never redirects them 
 });
 
 const weights = (b, c) => ({ "47": 100 - b - c, "115": b, "120": c });
-const status = { code: 200, data: { enabled: true, nodes: ["47", "115", "120"] } };
+const status = { code: 200, data: { enabled: true, nodes: ["47", "115", "120"], fleet: fleet.revision } };
 test("DNS writer requires three pinned nodes, complete prior state and a verified readback", async () => {
     const requestId = require("node:crypto").randomUUID();
     const call = (v, rpc) => check({ ...v, requestId }, rpc, "/traffic/rollout");
@@ -64,7 +66,7 @@ test("DNS writer requires three pinned nodes, complete prior state and a verifie
             assert.equal(socket, "rollout");
             if (path === "/status") return status;
             assert.equal(path, "/apply");
-            assert.deepEqual(body, { ...payload, requestId });
+            assert.deepEqual(body, { ...payload, requestId, fleet: fleet.revision });
             return { code: 200, data: { weights: target, internal: "omit" } };
         });
         assert.equal(res.status, 200);
@@ -73,7 +75,7 @@ test("DNS writer requires three pinned nodes, complete prior state and a verifie
     const write = reply => call(launch, (_, path) => path === "/status" ? status : reply);
     assert.equal((await write({ code: 409 })).status, 409);
     assert.equal((await write({ code: 200, data: { weights: weights(30, 5) } })).status, 503);
-    assert.deepEqual((await write({ code: 502, data: { error: "primary_restored" } })).data, { reason: "primary_restored" });
+    assert.deepEqual((await write({ code: 502, data: { error: "previous_restored" } })).data, { reason: "previous_restored" });
     assert.deepEqual((await write({ code: 503, data: { error: "private" } })).data, { reason: "unavailable" });
 });
 
@@ -86,7 +88,7 @@ test("concurrent previews are isolated, locked and only return approved fields",
         const payload = { target: weights(30, n), expected: weights(30, 10) };
         const res = await check(payload, inspect);
         assert.equal(res.status, 200);
-        assert.deepEqual(res.data, { locked: true, reason: "acceptance_required", ...payload });
+        assert.deepEqual(res.data, { locked: true, reason: "acceptance_required", ...payload, fleet: fleet.revision });
     }));
 });
 

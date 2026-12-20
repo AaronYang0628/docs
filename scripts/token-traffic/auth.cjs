@@ -1,5 +1,7 @@
 "use strict";
 
+const { nodeRoute } = require("./fleet.cjs");
+
 const { randomBytes, createHash } = require("node:crypto");
 const { readFile } = require("node:fs/promises");
 const origin = "https://uptime.72602.space";
@@ -91,7 +93,8 @@ function guard(verify = kumaLogin, operator = isOperator) {
             res.writeHead(204, { "Set-Cookie": `${cookie}=${key}; ${attributes}; Max-Age=${ttl}` }).end();
             return false;
         }
-        const privileged = ["/traffic/limit", "/traffic/wrq-limit", "/traffic/rollout"].includes(route);
+        const privileged = ["/traffic/limit", "/traffic/wrq-limit", "/traffic/rollout"].includes(route) ||
+            nodeRoute.exec(route)?.[3] === "limit";
         if (privileged && !sessions.get(id)?.admin) {
             res.writeHead(sessions.has(id) ? 403 : 401).end();
             return false;

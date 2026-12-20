@@ -11,6 +11,7 @@ const { guard } = require("./auth.cjs");
 const { configuration, lastValidation } = require("./configuration.cjs");
 const { preflight, administer } = require("./control.cjs");
 const { load, incidents } = require("./load.cjs");
+const { readFleet, resources, nodeRoute } = require("./fleet.cjs");
 
 const hostname = "token.72602.space";
 const authorities = ["dns15.hichina.com", "dns16.hichina.com"];
@@ -41,6 +42,7 @@ function assets() {
     for (const [route, filename, type] of [
         ["/traffic/", "observe.html", "text/html"],
         ["/traffic/observe.js", "observe.js", "text/javascript"],
+        ["/traffic/capacity.js", "capacity.js", "text/javascript"],
         ["/traffic/load.js", "load.js", "text/javascript"],
         ["/traffic/panel.css", "panel.css", "text/css"],
         ["/traffic/lab/", "index.html", "text/html"],
@@ -53,7 +55,7 @@ function assets() {
     return files;
 }
 
-function handler(files, authorize = guard()) {
+function handler(files, authorize = guard(), inventory = readFleet) {
     return async (req, res) => {
         res.setHeader("Cache-Control", "no-store");
         res.setHeader("X-Content-Type-Options", "nosniff");
@@ -67,21 +69,32 @@ function handler(files, authorize = guard()) {
             res.writeHead(503).end();
             return;
         }
-        if (["/traffic/limit", "/traffic/wrq-limit", "/traffic/rollout"].includes(route)) {
-            await administer(req, res, route);
+        const match = nodeRoute.exec(route);
+        const json = data => res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(data));
+        if (match?.[3] === "limit" || ["/traffic/limit", "/traffic/wrq-limit", "/traffic/rollout"].includes(route)) {
+            await administer(req, res, route, undefined, await inventory());
+        } else if (match) {
+            const fleet = await inventory();
+            if (!fleet || match[1] !== fleet.revision) return res.writeHead(409).end();
+            const entry = fleet.nodes.find(n => n.id === match[2]);
+            if (!entry || (match[3] === "incidents.json" && entry.mode !== "relay")) return res.writeHead(404).end();
+            const local = resources(entry);
+            json(match[3] === "load.json" ? await load(local) : await incidents(req.trafficAdmin, local));
         } else if (["/traffic/control", "/traffic/preview", "/traffic/apply"].includes(route)) {
-            await preflight(req, res, route);
+            await preflight(req, res, route, undefined, await inventory());
         } else if (route === "/traffic" || route === "/traffic/lab") {
             res.writeHead(308, { Location: route + "/" }).end();
         } else if (["/traffic/load.json", "/traffic/primary-load.json", "/traffic/wrq-load.json"].includes(route)) {
-            const metrics = await load(route === "/traffic/primary-load.json", route === "/traffic/wrq-load.json");
-            res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(metrics));
+            const primary = route === "/traffic/primary-load.json";
+            json(await load({ primary, prefix: primary ? "primary" : route === "/traffic/wrq-load.json" ? "wrq" : "secondary" }));
         } else if (route === "/traffic/incidents.json" || route === "/traffic/wrq-incidents.json") {
-            const history = await incidents(req.trafficAdmin, route === "/traffic/wrq-incidents.json");
-            res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(history));
+            json(await incidents(req.trafficAdmin, { prefix: route === "/traffic/wrq-incidents.json" ? "wrq" : "secondary" }));
         } else if (route === "/traffic/dns.json") {
-            const [config, validatedAt, wrqValidatedAt] = await Promise.all([configuration(), lastValidation(), lastValidation(true)]);
-            res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ hostname, history, config, validatedAt, wrqValidatedAt }));
+            const fleet = await inventory();
+            const checks = (fleet?.nodes ?? []).filter(n => n.mode === "relay").map(async n =>
+                [n.id, await lastValidation(resources(n).validation)]);
+            const [config, validations] = await Promise.all([configuration(fleet), Promise.all(checks)]);
+            json({ hostname, history, fleet, config, validations: Object.fromEntries(validations) });
         } else if (files.has(route)) {
             const { type, body } = files.get(route);
             res.writeHead(200, { "Content-Type": type + "; charset=utf-8" }).end(body);

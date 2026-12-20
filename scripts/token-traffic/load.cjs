@@ -64,13 +64,12 @@ function summarize(data, now = Date.now(), primary = false) {
         edge, direct, totals, latest, memoryState: pressure, interval, history };
 }
 
-async function load(primary = false, wrq = false) {
-    if (primary && wrq) throw new Error("mixed entry");
+async function load({ prefix, primary = false }) {
     try {
-        const file = primary ? "primary-load.json" : wrq ? "wrq-load.json" : "secondary-load.json";
+        const file = `${prefix}-load.json`;
         return summarize(JSON.parse(await readFile(`/run/uptime-traffic/${file}`, "utf8")), Date.now(), primary);
     } catch (err) {
-        if (wrq && err.code === "ENOENT") return { status: "unconfigured" };
+        if (err.code === "ENOENT") return { status: "unconfigured" };
         return { status: "unavailable" };
     }
 }
@@ -119,11 +118,11 @@ function candidateMatches(events, evidence) {
     return matches;
 }
 
-async function incidents(admin = false, wrq = false) {
+async function incidents(admin, { prefix }) {
     try {
-        const file = wrq ? "wrq-incidents.json" : "secondary-incidents.json";
+        const file = `${prefix}-incidents.json`;
         const result = projectIncidents(JSON.parse(await readFile(`/run/uptime-traffic/${file}`, "utf8")));
-        if (!wrq && admin === true && result.events) {
+        if (prefix === "secondary" && admin === true && result.events) {
             try {
                 const data = JSON.parse(await readFile("/run/uptime-traffic/incident-evidence/candidates.json", "utf8"));
                 result.candidates = candidateMatches(result.events, data);

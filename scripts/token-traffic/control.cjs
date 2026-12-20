@@ -1,7 +1,8 @@
 "use strict";
 
 const http = require("node:http");
-const { validWeights, sameWeights, nodes } = require("./configuration.cjs");
+const { validWeights, sameWeights } = require("./configuration.cjs");
+const { dnsIds, nodeRoute, resources } = require("./fleet.cjs");
 
 // The preview socket is independent of the writer. No browser credentials
 // or headers are forwarded to either host service.
@@ -43,17 +44,20 @@ function respond(res, code, value) {
     res.writeHead(code, { "Content-Type": "application/json" }).end(JSON.stringify({ locked: true, ...value }));
 }
 
-async function preflight(req, res, route, call = rpc) {
+async function preflight(req, res, route, call = rpc, fleet = null) {
     if (route === "/traffic/apply") return respond(res, 423, { reason: "acceptance_required" });
     const preview = route === "/traffic/preview";
     if (req.method !== (preview ? "POST" : "GET")) return respond(res, 405, { reason: "method" });
     let payload;
+    const nodes = fleet && dnsIds(fleet);
     if (preview) {
         const data = await input(req);
-        if (!data || Object.keys(data).length !== 2 || !validWeights(data.expected) || !validWeights(data.target)) {
+        if (!fleet) return respond(res, 503, { reason: "unavailable" });
+        if (data?.fleet !== fleet.revision) return respond(res, 409, { reason: "conflict" });
+        if (Object.keys(data).length !== 3 || !validWeights(data.expected, nodes) || !validWeights(data.target, nodes)) {
             return respond(res, 400, { reason: "invalid_request" });
         }
-        payload = { expected: data.expected, target: data.target };
+        payload = { fleet: fleet.revision, expected: data.expected, target: data.target };
     }
     try {
         const { code, data } = await call(preview ? "/preview" : "/status", payload);
@@ -62,7 +66,8 @@ async function preflight(req, res, route, call = rpc) {
             throw new Error("unverified control mode");
         }
         if (!preview) return respond(res, 200, { reason: data.reason });
-        if (!sameWeights(data.target, payload.target) || !sameWeights(data.expected, payload.expected)) {
+        if (data.fleet !== fleet.revision || !sameWeights(data.target, payload.target, nodes) ||
+            !sameWeights(data.expected, payload.expected, nodes)) {
             throw new Error("invalid preview");
         }
         return respond(res, 200, { reason: data.reason, ...payload });
@@ -77,14 +82,20 @@ function validLimit(n) {
 
 async function input(req) {
     if (req.headers["content-type"] !== "application/json" ||
-        !/^\d{1,3}$/.test(req.headers["content-length"] || "") || req.headers["transfer-encoding"]) return null;
+        !/^\d{1,4}$/.test(req.headers["content-length"] || "") || req.headers["transfer-encoding"]) return null;
     let body = "";
     try {
         for await (const chunk of req) {
             body += chunk;
-            if (body.length > 256) return null;
+            if (body.length > 1024) return null;
         }
+        if (Buffer.byteLength(body) !== Number(req.headers["content-length"])) return null;
         const v = JSON.parse(body);
+        // All control payloads use ASCII keys without escapes; reject repeated
+        // fields before JSON.stringify can silently discard a conflicting key.
+        if (body.includes("\\") || (body.match(/:/g) || []).length !==
+            Object.keys(v).length + Object.values(v).reduce((n, item) =>
+                n + (item && typeof item === "object" ? Object.keys(item).length : 0), 0)) return null;
         return v && typeof v === "object" && !Array.isArray(v) ? v : null;
     } catch {
         return null;
@@ -93,16 +104,23 @@ async function input(req) {
 
 // Unlike preview, each write has its own socket and a closed schema. The DNS
 // socket is absent until the host operator installs the independent writer.
-async function administer(req, res, route, call = request) {
+async function administer(req, res, route, call = request, fleet = null) {
     const reply = (code, value = {}) => res.writeHead(code, { "Content-Type": "application/json" }).end(JSON.stringify(value));
     if (!["GET", "POST"].includes(req.method)) return reply(405);
     const post = req.method === "POST";
     const v = post ? await input(req) : null;
     try {
-        if (route === "/traffic/limit" || route === "/traffic/wrq-limit") {
+        const match = nodeRoute.exec(route);
+        if (route === "/traffic/limit" || route === "/traffic/wrq-limit" || match?.[3] === "limit") {
+            let socket = route === "/traffic/wrq-limit" ? "limit-wrq" : "limit";
+            if (match) {
+                if (!fleet || match[1] !== fleet.revision) return reply(409);
+                const node = fleet.nodes.find(n => n.id === match[2]);
+                if (node?.mode !== "relay") return reply(404);
+                socket = resources(node).socket;
+            }
             if (post && (!v || Object.keys(v).length !== 2 || !validLimit(v.limit) ||
                 !Number.isSafeInteger(v.revision) || v.revision < 1)) return reply(400);
-            const socket = route === "/traffic/wrq-limit" ? "limit-wrq" : "limit";
             const { code, data } = await call(socket, "/limit", post ? { limit: v.limit, revision: v.revision } : null);
             if (code === 409) return reply(409);
             if (!(code === 200 || (post && code === 202)) || !validLimit(data.limit) ||
@@ -111,26 +129,29 @@ async function administer(req, res, route, call = request) {
             return reply(code, { limit: data.limit, revision: data.revision, synced: data.synced });
         }
         if (route !== "/traffic/rollout") return reply(404);
-        if (post && (!v || Object.keys(v).length !== 3 ||
-            !validWeights(v.expected) || !validWeights(v.target) ||
-            sameWeights(v.expected, v.target) || typeof v.requestId !== "string" ||
+        if (post && (!v || Object.keys(v).length !== 4 || typeof v.fleet !== "string")) return reply(400);
+        if (!fleet) return reply(post ? 423 : 200, { enabled: false });
+        const nodes = dnsIds(fleet);
+        if (post && v.fleet !== fleet.revision) return reply(409, { reason: "state_changed" });
+        if (post && (!validWeights(v.expected, nodes) || !validWeights(v.target, nodes) ||
+            sameWeights(v.expected, v.target, nodes) || typeof v.requestId !== "string" ||
             !/^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/.test(v.requestId))) return reply(400);
         let enabled = false;
         try {
             const status = await call("rollout", "/status");
-            enabled = status.code === 200 && status.data.enabled === true &&
+            enabled = status.code === 200 && status.data.enabled === true && status.data.fleet === fleet.revision &&
                 JSON.stringify(status.data.nodes) === JSON.stringify(nodes);
         } catch { /* No writer provisioned. */ }
-        if (!post) return reply(200, { enabled });
+        if (!post) return reply(200, { enabled, fleet: fleet.revision });
         if (!enabled) return reply(423, { enabled: false });
         const { expected, target, requestId } = v;
-        const { code, data } = await call("rollout", "/apply", { expected, target, requestId });
+        const { code, data } = await call("rollout", "/apply", { expected, target, requestId, fleet: fleet.revision });
         if ([409, 423, 429, 502, 503].includes(code)) {
-            const allowed = ["primary_restored", "health_check_failed", "state_changed", "request_replayed",
+            const allowed = ["previous_restored", "health_check_failed", "state_changed", "request_replayed",
                 "recovery_unverified", "unchanged", "disabled"];
             return reply(code, { reason: allowed.includes(data?.error) ? data.error : "unavailable" });
         }
-        if (code !== 200 || !sameWeights(data.weights, target)) return reply(503);
+        if (code !== 200 || !sameWeights(data.weights, target, nodes)) return reply(503);
         return reply(200, { weights: target });
     } catch {
         return reply(503);
