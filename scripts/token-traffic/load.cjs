@@ -1,0 +1,62 @@
+"use strict";
+
+const { readFile } = require("node:fs/promises");
+
+// Only pass bounded numeric host counters to the authenticated observer.
+function fields(item, keys, optional = []) {
+    const result = {};
+    for (const key of [...keys, ...optional]) {
+        const n = item[key];
+        if (n === null && optional.includes(key)) {
+            result[key] = null;
+        } else if (Number.isFinite(n) && n >= 0 && n <= Number.MAX_SAFE_INTEGER) {
+            result[key] = n;
+        } else {
+            throw new Error("bad measurement");
+        }
+    }
+    return result;
+}
+
+function summarize(data, now = Date.now()) {
+    if (!Number.isSafeInteger(data.at) || data.at > now + 5000 || now - data.at > 35000) {
+        return { status: "stale" };
+    }
+    if (!Array.isArray(data.history) || !data.history.length || data.history.length > 360 ||
+        !Array.isArray(data.load) || data.load.length !== 3) throw new Error("bad sample count");
+    const host = fields(data, ["at", "cores", "total", "swap", "swapTotal", "pressure", "tcp"]);
+    const limits = ["current", "peak", "max", "killed"];
+    const edge = fields(data.edge, limits);
+    const direct = fields(data.direct, limits);
+    const totals = fields(data.totals, ["requests", "encoded", "failures", "plain", "wire"]);
+    const samples = data.history.map(p => fields(p, ["at", "available", "edge"],
+        ["requests", "encoded", "failures", "cpu", "rx", "tx"]));
+    if (!host.total || !edge.max || !direct.max || samples.at(-1).at !== host.at ||
+        samples.some((p, i) => p.available > host.total || p.cpu > 100 ||
+            p.at < host.at - 3600000 || (i && p.at <= samples[i - 1].at))) throw new Error("invalid time series");
+    const latest = samples.at(-1);
+    const ratio = Math.max(1 - latest.available / host.total, edge.current / edge.max, direct.current / direct.max);
+    const pressure = ratio >= 0.9 || host.pressure >= 10 ? "high" :
+        ratio >= 0.8 || host.pressure >= 1 ? "watch" : "normal";
+    const recent = samples.filter(p => host.at - p.at < 60000);
+    const known = recent.filter(p => p.requests !== null);
+    const interval = known.length ? {
+        requests: known.reduce((n, p) => n + p.requests, 0),
+        encoded: known.reduce((n, p) => n + p.encoded, 0),
+        complete: known.length === recent.length && host.at - samples[0].at >= 60000,
+    } : null;
+    // Use compact tuples for the chart. Retain gaps rather than inventing zeros.
+    const history = samples.map(p => [p.at, p.requests, p.encoded, p.failures, p.available, p.edge, p.cpu]);
+    return { status: "ok", ...host, load: Object.values(fields(data.load, [0, 1, 2])),
+        edge, direct, totals, latest, memoryState: pressure, interval, history };
+}
+
+async function load() {
+    try {
+        return summarize(JSON.parse(await readFile("/run/uptime-traffic/secondary-load.json", "utf8")));
+    } catch {
+        return { status: "unavailable" };
+    }
+}
+
+module.exports = { load, summarize };

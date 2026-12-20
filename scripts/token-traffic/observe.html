@@ -6,6 +6,7 @@
   <title>Token 入口监测 · Uptime</title>
   <link rel="stylesheet" href="panel.css">
   <script src="observe.js" defer></script>
+  <script src="load.js" defer></script>
 </head>
 <body>
   <header>
@@ -16,10 +17,43 @@
   </header>
   <main class="wrap">
     <div class="row heading">
-      <div><h1>token.72602.space</h1><p>每分钟分别查询两台权威 DNS，仅统计公开的 IPv4 应答。</p></div>
+      <div><h1>token.72602.space</h1><p>入口负载每 10 秒采集，权威 DNS 每分钟采样。</p></div>
       <div class="tools"><small id="asof"></small><button id="refresh">刷新</button></div>
     </div>
     <p id="notice" role="status">正在获取 DNS 样本…</p>
+    <section id="live">
+      <div class="row">
+        <h2>115 · 实时请求与负载</h2>
+        <div class="tools"><small id="metric-time"></small><strong class="badge" id="metric-state">加载中</strong></div>
+      </div>
+      <p id="metric-warning" class="warn" role="status"></p>
+      <div id="metric-body" hidden>
+        <div class="load-grid">
+          <div><small>近 1 分钟请求</small><b id="metric-rpm"></b><small id="metric-last"></small></div>
+          <div><small>网关累计接收</small><b id="metric-total"></b><small id="metric-tcp"></small></div>
+          <div><small>累计压缩请求</small><b id="metric-zstd"></b><small id="metric-saving"></small></div>
+          <div><small>累计转发失败</small><b id="metric-errors"></b><small>不含上游 HTTP 错误</small></div>
+        </div>
+        <div class="load-grid">
+          <div><small>整机可用内存</small><b id="metric-memory"></b><small id="metric-capacity"></small></div>
+          <div><small>压缩网关内存</small><b id="metric-edge"></b><small id="metric-edge-limit"></small></div>
+          <div><small>整机 CPU 使用率</small><b id="metric-cpu"></b><small id="metric-load"></small></div>
+          <div><small>整机公网出站</small><b id="metric-tx"></b><small id="metric-rx"></small></div>
+        </div>
+        <div class="row trend-title"><h3>最近一小时 · 网关活动</h3><small id="metric-range"></small></div>
+        <div class="load-plots">
+          <div><small class="a" id="req-label"></small><svg viewBox="0 0 480 72" preserveAspectRatio="none" role="img" aria-label="各采样区间请求数"><path id="req-path" stroke="currentColor" stroke-width="2" fill="none"/></svg></div>
+          <div><small class="b" id="mem-label"></small><svg viewBox="0 0 480 72" preserveAspectRatio="none" role="img" aria-label="网关内存占用"><path id="mem-path" stroke="currentColor" stroke-width="2" fill="none"/></svg></div>
+        </div>
+        <p id="metric-detail"></p>
+        <p id="metric-bytes"></p>
+        <details>
+          <summary>最近的请求活动（按约 10 秒汇总）</summary>
+          <ol id="metric-events"></ol>
+        </details>
+        <p class="metrics-note">统计 115 业务网关接收的请求，包含网页、模型列表和健康检查，不区分用户。累计值从网关本次启动算起。TCP 连接数不等于并发请求数。网关最多同时处理 12 个请求，超出返回 503。</p>
+      </div>
+    </section>
     <section>
       <div class="row"><h2>生产解析配置</h2><strong class="badge" id="provider">核对中</strong></div>
       <div class="measure">
@@ -45,7 +79,7 @@
         </div>
         <hr>
         <p id="missing"></p>
-        <p>样本比例不代表配置权重或 API 请求量。当前未接入业务请求计数器。</p>
+        <p>DNS 样本比例不代表请求量。上方单独统计 115 的真实请求，未统计 47 的请求。</p>
       </section>
       <section>
         <div class="row"><h2>手动配比预检</h2><strong class="badge locked" id="control-state">发布已锁定</strong></div>

@@ -4,6 +4,14 @@
 
 `/traffic/lab/` 与离线演练版共用代码。登录后的 Kuma 导航栏通过 `nav.js` 添加「Token 分流」链接。
 
+## 115 实时请求与负载
+
+登录后打开 `https://uptime.72602.space/traffic/#live`。面板每 10 秒刷新，最近一小时的折线和采样明细来自 `72602-minipc` 上的 `token-secondary-metrics.service`。部署方式见私有仓库 `services/token-secondary/metrics/README.md`。采集器使用已有 SSH 管理路径，只在 115 上以非特权用户读取回环指标、`/proc` 和两个候选服务的 cgroup。快照放在已挂载的 `/run/uptime-traffic/secondary-load.json`，面板进程仅能读取；`GET /traffic/load.json` 需要有效的 Kuma 面板会话。
+
+- 请求计数是网关接收量，包含健康检查、网页和模型接口，不记录 IP、请求头、内容和用户身份。转发失败计数不含上游 HTTP 错误或并发超限时网关直接返回的 503。压缩节省率仅针对已压缩的上传正文。
+- CPU、可用内存、Swap 和 eth0 吞吐量是整机指标。内存状态综合 `MemAvailable`、两个服务相对于其各自 cgroup 限额的占比和 10 秒内存等待（PSI）。占用达到 80% / 90% 或 PSI 达到 1% / 10% 时分别提示关注 / 紧张。提示只在面板显示。
+- 网关重启或采样中断时不跨重置计算增量。采集器重启后历史重新累计；超过 35 秒没有有效数据会标为不可用。TCP 连接数不等于模型并发数。
+
 ## 鉴权
 
 匿名打开面板会回到 `/dashboard` 登录；未认证的资源与 DNS 数据请求返回 401。导航脚本只向同源 `POST /traffic/session` 发送已有 Kuma 登录凭据。服务端经集群内 Kuma 的 `loginByToken` 校验成功后才签发独立的随机会话，不存储 Kuma 令牌。Cookie 使用 Secure、HttpOnly 和 SameSite=Strict，服务端会话仅驻留单副本内存，5 分钟失效；退出登录时请求撤销。不要给这些路由启用响应缓存、请求头或正文日志。

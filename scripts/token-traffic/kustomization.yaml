@@ -10,6 +10,8 @@ configMapGenerator:
       - auth.cjs
       - configuration.cjs
       - control.cjs
+      - load.cjs
+      - load.js
       - observe.html
       - observe.js
       - nav.js

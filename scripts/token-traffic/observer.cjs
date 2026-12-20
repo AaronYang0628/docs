@@ -10,6 +10,7 @@ const { performance } = require("node:perf_hooks");
 const { guard } = require("./auth.cjs");
 const { configuration, lastValidation } = require("./configuration.cjs");
 const { preflight } = require("./control.cjs");
+const { load } = require("./load.cjs");
 
 const hostname = "token.72602.space";
 const authorities = ["dns15.hichina.com", "dns16.hichina.com"];
@@ -40,6 +41,7 @@ function assets() {
     for (const [route, filename, type] of [
         ["/traffic/", "observe.html", "text/html"],
         ["/traffic/observe.js", "observe.js", "text/javascript"],
+        ["/traffic/load.js", "load.js", "text/javascript"],
         ["/traffic/panel.css", "panel.css", "text/css"],
         ["/traffic/lab/", "index.html", "text/html"],
         ["/traffic/lab/panel.css", "panel.css", "text/css"],
@@ -69,6 +71,9 @@ function handler(files, authorize = guard()) {
             await preflight(req, res, route);
         } else if (route === "/traffic" || route === "/traffic/lab") {
             res.writeHead(308, { Location: route + "/" }).end();
+        } else if (route === "/traffic/load.json") {
+            const metrics = await load();
+            res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(metrics));
         } else if (route === "/traffic/dns.json") {
             const [config, validatedAt] = await Promise.all([configuration(), lastValidation()]);
             res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ hostname, history, config, validatedAt }));
