@@ -26,8 +26,12 @@ const (
 )
 
 type counters struct {
+	gate     admission
 	requests atomic.Uint64
 	failures atomic.Uint64
+	rejected atomic.Uint64
+	upstream atomic.Uint64
+	invalid  atomic.Uint64
 	encoded  atomic.Uint64
 	plain    atomic.Uint64
 	wire     atomic.Uint64
@@ -134,7 +138,6 @@ func decode(r *http.Request) error {
 }
 
 func relay(host, peer string, edge bool, transport http.RoundTripper, stats *counters) http.Handler {
-	slots := make(chan struct{}, 12)
 	proxy := &httputil.ReverseProxy{
 		Transport:     transport,
 		FlushInterval: -time.Second,
@@ -142,6 +145,14 @@ func relay(host, peer string, edge bool, transport http.RoundTripper, stats *cou
 		ErrorHandler: func(w http.ResponseWriter, r *http.Request, _ error) {
 			stats.failures.Add(1)
 			http.Error(w, "relay unavailable", http.StatusBadGateway)
+		},
+		ModifyResponse: func(res *http.Response) error {
+			// Count only responses from the real upstream, not the origin's
+			// own 502/503 or a second copy of the same response on the edge.
+			if !edge && res.StatusCode >= 500 && res.StatusCode < 600 {
+				stats.upstream.Add(1)
+			}
+			return nil
 		},
 		Rewrite: func(p *httputil.ProxyRequest) {
 			out := p.Out
@@ -168,6 +179,10 @@ func relay(host, peer string, edge bool, transport http.RoundTripper, stats *cou
 		},
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !edge && r.Host == controlHost {
+			stats.gate.serveSync(w, r)
+			return
+		}
 		if !strings.EqualFold(strings.TrimSuffix(r.Host, ":443"), host) ||
 			r.Method == http.MethodConnect || r.URL.IsAbs() {
 			http.Error(w, "invalid destination", http.StatusMisdirectedRequest)
@@ -177,17 +192,19 @@ func relay(host, peer string, edge bool, transport http.RoundTripper, stats *cou
 			http.Error(w, "request too large", http.StatusRequestEntityTooLarge)
 			return
 		}
-		select {
-		case slots <- struct{}{}:
-			defer func() { <-slots }()
-		default:
+		if !stats.gate.admit(r) {
+			if r.Context().Err() != nil {
+				return
+			}
+			stats.rejected.Add(1)
 			http.Error(w, "relay busy", http.StatusServiceUnavailable)
 			return
 		}
+		defer stats.gate.leave()
 		stats.requests.Add(1)
 		if !edge && len(r.Header.Values(framing)) > 0 {
 			if err := decode(r); err != nil {
-				stats.failures.Add(1)
+				stats.invalid.Add(1)
 				http.Error(w, "invalid upload", http.StatusBadRequest)
 				return
 			}

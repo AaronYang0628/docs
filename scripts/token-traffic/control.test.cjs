@@ -1,7 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { Readable } = require("node:stream");
-const { preflight } = require("./control.cjs");
+const { preflight, administer } = require("./control.cjs");
 
 async function check(input, call, route = "/traffic/preview") {
     const body = JSON.stringify(input);
@@ -12,9 +12,47 @@ async function check(input, call, route = "/traffic/preview") {
         writeHead(code) { this.status = code; return this; },
         end(data) { this.data = JSON.parse(data); },
     };
-    await preflight(req, res, route, call);
+    const run = ["/traffic/limit", "/traffic/rollout"].includes(route) ? administer : preflight;
+    await run(req, res, route, call);
     return res;
 }
+
+test("bounded limit changes reject stale revisions and only project verified results", async () => {
+    const request = (v, call = () => assert.fail("invalid write reached host")) => check(v, call, "/traffic/limit");
+    for (const v of [{ limit: 25, revision: 3 }, { limit: 7, revision: 3 }, { limit: 10, revision: 0 },
+        { limit: 12, revision: 2, host: "other" }, { limit: "12", revision: 2 }]) {
+        assert.equal((await request(v)).status, 400);
+    }
+    const payload = { limit: 16, revision: 3 };
+    assert.equal((await request(payload, () => ({ code: 409 }))).status, 409);
+    const res = await request(payload, (socket, route, data) => {
+        assert.deepEqual([socket, route, data], ["limit", "/limit", payload]);
+        return { code: 202, data: { limit: 16, revision: 4, synced: false, private: "omit" } };
+    });
+    assert.equal(res.status, 202);
+    assert.deepEqual(res.data, { limit: 16, revision: 4, synced: false });
+});
+
+test("DNS writer stays locked when absent and only allows manual 0↔10 transitions", async () => {
+    const requestId = require("node:crypto").randomUUID();
+    const call = (v, rpc) => check({ ...v, requestId }, rpc, "/traffic/rollout");
+    const launch = { expected: 0, secondaryPercent: 10 };
+    for (const bad of [{ ...launch, secondaryPercent: 20 }, { ...launch, expected: 10 }, { ...launch, name: "another" }]) {
+        assert.equal((await call(bad, () => assert.fail())).status, 400);
+    }
+    assert.equal((await call(launch, () => { throw new Error("no writer"); })).status, 423);
+    for (const target of [launch, { expected: 10, secondaryPercent: 0 }]) {
+        const res = await call(target, (socket, path, body) => {
+            assert.equal(socket, "rollout");
+            if (path === "/status") return { code: 200, data: { enabled: true } };
+            assert.equal(path, "/apply");
+            assert.deepEqual(body, { ...target, requestId });
+            return { code: 200, data: { ...target, primaryPercent: 100 - target.secondaryPercent, internal: "omit" } };
+        });
+        assert.equal(res.status, 200);
+        assert.deepEqual(res.data, { primaryPercent: 100 - target.secondaryPercent, secondaryPercent: target.secondaryPercent });
+    }
+});
 
 test("concurrent previews are isolated, locked and only return approved fields", async () => {
     const inspect = async (path, data) => {

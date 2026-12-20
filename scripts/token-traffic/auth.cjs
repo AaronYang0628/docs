@@ -1,6 +1,7 @@
 "use strict";
 
-const { randomBytes } = require("node:crypto");
+const { randomBytes, createHash } = require("node:crypto");
+const { readFile } = require("node:fs/promises");
 const origin = "https://uptime.72602.space";
 const cookie = "__Host-uptime-traffic";
 const ttl = 300;
@@ -30,13 +31,26 @@ function kumaLogin(token) {
     });
 }
 
-function guard(verify = kumaLogin) {
+// Use the username claim only after Kuma verifies this exact token. Missing
+// operator configuration must never grant writes, even to a valid viewer.
+async function isOperator(token) {
+    try {
+        const { username } = JSON.parse(Buffer.from(token.split(".")[1], "base64url").toString());
+        if (!username || typeof username !== "string") return false;
+        const pin = await readFile("/run/token-secondary-control/operator.sha256", "ascii");
+        return createHash("sha256").update(username).digest("hex") === pin.trim();
+    } catch {
+        return false;
+    }
+}
+
+function guard(verify = kumaLogin, operator = isOperator) {
     const sessions = new Map();
     let checking = 0;
     let attempts = [];
     return async (req, res, route) => {
         const now = Date.now();
-        for (const [key, until] of sessions) if (until <= now) sessions.delete(key);
+        for (const [key, session] of sessions) if (session.until <= now) sessions.delete(key);
         const pair = (req.headers.cookie || "").split(/;\s*/).find(part => part.startsWith(cookie + "="));
         const id = pair?.slice(cookie.length + 1);
         if (route === "/traffic/session" && req.method === "POST") {
@@ -73,11 +87,16 @@ function guard(verify = kumaLogin) {
             }
             sessions.delete(id);
             const key = randomBytes(32).toString("hex");
-            sessions.set(key, Date.now() + ttl * 1000);
+            sessions.set(key, { until: Date.now() + ttl * 1000, admin: await operator(auth[1]) === true });
             res.writeHead(204, { "Set-Cookie": `${cookie}=${key}; ${attributes}; Max-Age=${ttl}` }).end();
             return false;
         }
-        if (req.method === "POST" && (route === "/traffic/preview" || route === "/traffic/apply")) {
+        const privileged = route === "/traffic/limit" || route === "/traffic/rollout";
+        if (privileged && !sessions.get(id)?.admin) {
+            res.writeHead(sessions.has(id) ? 403 : 401).end();
+            return false;
+        }
+        if (req.method === "POST" && (privileged || route === "/traffic/preview" || route === "/traffic/apply")) {
             if (!sessions.has(id)) {
                 res.writeHead(401).end();
                 return false;

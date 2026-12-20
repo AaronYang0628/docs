@@ -6,13 +6,17 @@ const http = require("node:http");
 // credentials, headers and request parameters are never forwarded verbatim.
 function rpc(path, data) {
     if (path !== "/preview" && path !== "/status") throw new Error("unsupported preflight");
+    return request("control", path, data);
+}
+
+function request(socket, path, data) {
     return new Promise((resolve, reject) => {
         const payload = data && JSON.stringify(data);
         const req = http.request({
-            socketPath: "/run/token-secondary-control/control.sock",
+            socketPath: `/run/token-secondary-control/${socket}.sock`,
             path, method: payload ? "POST" : "GET", agent: false,
             headers: payload ? { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(payload) } : {},
-            signal: AbortSignal.timeout(3000),
+            signal: AbortSignal.timeout(socket === "rollout" && data ? 60000 : 3000),
         }, res => {
             let body = "";
             res.setEncoding("utf8");
@@ -81,4 +85,64 @@ async function preflight(req, res, route, call = rpc) {
     }
 }
 
-module.exports = { preflight };
+function validLimit(n) {
+    return Number.isInteger(n) && n >= 8 && n <= 24;
+}
+
+async function input(req) {
+    if (req.headers["content-type"] !== "application/json" ||
+        !/^\d{1,3}$/.test(req.headers["content-length"] || "") || req.headers["transfer-encoding"]) return null;
+    let body = "";
+    try {
+        for await (const chunk of req) {
+            body += chunk;
+            if (body.length > 256) return null;
+        }
+        const v = JSON.parse(body);
+        return v && typeof v === "object" && !Array.isArray(v) ? v : null;
+    } catch {
+        return null;
+    }
+}
+
+// Unlike preview, each write has its own socket and a closed schema. The DNS
+// socket is absent until the host operator installs the independent writer.
+async function administer(req, res, route, call = request) {
+    const reply = (code, value = {}) => res.writeHead(code, { "Content-Type": "application/json" }).end(JSON.stringify(value));
+    if (!["GET", "POST"].includes(req.method)) return reply(405);
+    const post = req.method === "POST";
+    const v = post ? await input(req) : null;
+    try {
+        if (route === "/traffic/limit") {
+            if (post && (!v || Object.keys(v).length !== 2 || !validLimit(v.limit) ||
+                !Number.isSafeInteger(v.revision) || v.revision < 1)) return reply(400);
+            const { code, data } = await call("limit", "/limit", post ? { limit: v.limit, revision: v.revision } : null);
+            if (code === 409) return reply(409);
+            if (!(code === 200 || (post && code === 202)) || !validLimit(data.limit) ||
+                !Number.isSafeInteger(data.revision) || data.revision < 1 || typeof data.synced !== "boolean" ||
+                (post && data.limit !== v.limit)) return reply(503);
+            return reply(code, { limit: data.limit, revision: data.revision, synced: data.synced });
+        }
+        if (route !== "/traffic/rollout") return reply(404);
+        if (post && (!v || Object.keys(v).length !== 3 || ![0, 10].includes(v.expected) ||
+            v.secondaryPercent !== 10 - v.expected || typeof v.requestId !== "string" ||
+            !/^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/.test(v.requestId))) return reply(400);
+        let enabled = false;
+        try {
+            const status = await call("rollout", "/status");
+            enabled = status.code === 200 && status.data.enabled === true;
+        } catch { /* No writer provisioned. */ }
+        if (!post) return reply(200, { enabled });
+        if (!enabled) return reply(423, { enabled: false });
+        const { expected, secondaryPercent, requestId } = v;
+        const { code, data } = await call("rollout", "/apply", { expected, secondaryPercent, requestId });
+        if (code === 409 || code === 423) return reply(code);
+        if (code !== 200 || data.primaryPercent !== 100 - secondaryPercent ||
+            data.secondaryPercent !== secondaryPercent) return reply(503);
+        return reply(200, { primaryPercent: 100 - secondaryPercent, secondaryPercent });
+    } catch {
+        return reply(503);
+    }
+}
+
+module.exports = { preflight, administer };

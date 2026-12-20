@@ -51,10 +51,14 @@ func TestIndependentRoutesAndConcurrency(t *testing.T) {
 		w.WriteHeader(400)
 	}))
 	defer app.Close()
-	var stats counters
+	var stats, origin counters
 	front := app
 	for _, edge := range []bool{false, true} {
-		front = httptest.NewTLSServer(relay(site, front.Listener.Addr().String(), edge, front.Client().Transport, &stats))
+		role := &origin
+		if edge {
+			role = &stats
+		}
+		front = httptest.NewTLSServer(relay(site, front.Listener.Addr().String(), edge, front.Client().Transport, role))
 		defer front.Close()
 	}
 	client := front.Client()

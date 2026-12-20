@@ -12,6 +12,9 @@
     const percent = n => n === null ? "—" : `${n.toFixed(1)}%`;
     const available = d => `${Math.round(mib(d.latest.available))} MiB`;
     const memoryLabel = d => ({ normal: "内存正常", watch: "关注内存", high: "内存紧张" })[d.memoryState];
+    const total = (a, b) => a == null || b == null ? null : a + b;
+    const saving = t => t.plain ? percent((1 - t.wire / t.plain) * 100) : "—";
+    const usage = p => `${p.active} / ${p.limit} · ${percent(p.active / p.limit * 100)}`;
     const endpoints = { "47": "primary-load.json", "115": "load.json" };
     const tabs = [...document.querySelectorAll("button[data-view]")];
     let view = "compare";
@@ -21,6 +24,9 @@
     } catch { /* storage may be disabled */ }
     const hosts = {};
     let busy = false;
+    let setting = null, writing = false, pending = null;
+    const select = find("limit-select");
+    for (let n = 8; n <= 24; n++) select.add(new Option(String(n), String(n)));
 
     function make(tag, value, cls = "") {
         const el = document.createElement(tag);
@@ -50,6 +56,91 @@
         find(name + "-label").textContent = `${label} · 区间峰值 ${peak === null ? "—" : format(peak)}`;
     }
 
+    const relayPlots = [
+        ["active", "采样并发", r => r[9]],
+        ["fail", "转发失败 / 区间", r => total(r[3], r[12])],
+        ["reject", "并发拒绝 503 / 区间", r => total(r[11], r[13])],
+        ["http", "上游 5xx / 区间", r => r[14]],
+    ];
+    for (const [id, label] of relayPlots) {
+        const container = make("div", "");
+        const heading = make("small", label);
+        heading.id = id + "-label";
+        const ns = "http://www.w3.org/2000/svg";
+        const svg = document.createElementNS(ns, "svg");
+        svg.setAttribute("viewBox", "0 0 480 72");
+        svg.setAttribute("preserveAspectRatio", "none");
+        svg.setAttribute("role", "img");
+        svg.setAttribute("aria-labelledby", heading.id);
+        const path = document.createElementNS(ns, "path");
+        path.id = id + "-path";
+        path.setAttribute("stroke", "currentColor");
+        path.setAttribute("stroke-width", "2");
+        path.setAttribute("fill", "none");
+        svg.append(path);
+        container.append(heading, svg);
+        find("relay-plots").append(container);
+    }
+
+    function showLimit() {
+        const data = hosts["115"];
+        const ready = data && setting?.synced && setting.limit === data.latest.limit &&
+            setting.limit === data.totals.originLimit;
+        find("limit-status").textContent = !setting ? "只读 · 管理权限或控制服务不可用" :
+            ready ? `两端已确认 · ${setting.limit} 并发` : `目标 ${setting.limit} · 等待两端确认及下次采样`;
+        select.disabled = writing || !ready;
+        find("limit-apply").disabled = select.disabled || Number(select.value) === setting?.limit;
+        if (pending && ready) {
+            find("limit-result").textContent = setting.limit === pending.limit && setting.revision === pending.revision ?
+                `已生效：${setting.limit} 并发。` : "配置已变化，请核对当前值。";
+            pending = null;
+        }
+    }
+    select.onchange = showLimit;
+    async function readLimit() {
+        if (writing) return;
+        const before = setting;
+        try {
+            const res = await fetch("limit", { cache: "no-store", credentials: "same-origin",
+                redirect: "error", signal: AbortSignal.timeout(4000) });
+            if (!res.ok) throw new Error();
+            const value = await res.json();
+            if (writing || setting !== before) return;
+            if (value.revision !== setting?.revision) select.value = String(value.limit);
+            setting = value;
+        } catch {
+            if (!writing && before === setting) setting = null;
+        }
+    }
+    find("limit-apply").onclick = async () => {
+        if (writing || find("limit-apply").disabled || !setting?.synced) return;
+        const limit = Number(select.value), revision = setting.revision;
+        if (!confirm(`将 115 与回源端并发上限从 ${setting.limit} 调整为 ${limit}？已有请求会继续。`)) return;
+        writing = true;
+        showLimit();
+        const result = find("limit-result");
+        result.textContent = "正在保存并等待网关确认…";
+        try {
+            const res = await fetch("limit", { method: "POST", credentials: "same-origin", mode: "same-origin",
+                redirect: "error", signal: AbortSignal.timeout(5000),
+                headers: { "Content-Type": "application/json", "X-Traffic-Control": "1" },
+                body: JSON.stringify({ limit, revision }) });
+            if (res.status === 401) { location.replace("/dashboard?traffic=dns"); return; }
+            if (res.status === 409) { result.textContent = "版本变化或回程未同步，未覆盖。请重新选择。"; return; }
+            if (!res.ok) throw new Error();
+            setting = await res.json();
+            pending = { limit, revision: setting.revision };
+            result.textContent = "已保存，等待两端回读…";
+        } catch {
+            result.textContent = "未确认修改结果，请刷新核对。";
+            setting = null;
+        } finally {
+            writing = false;
+            showLimit();
+            refreshLoad();
+        }
+    };
+
     function compareCard(id, data) {
         const card = find("host-" + id);
         const title = make("div", "", "row");
@@ -71,6 +162,25 @@
             grid.append(cell);
         }
         card.append(grid, make("p", `总内存 ${mb(data.total)} · ${id === "47" ? "HAProxy" : "压缩网关"} ${mb(data.edge.current)}`));
+        const t = data.totals;
+        const stats = make("div", "", "compare-stats gateway-stats");
+        const values = id === "115" ? [
+            ["当前并发 / 上限", usage(data.latest)], ["近一小时并发峰值", String(t.peak)],
+            ["累计转发失败", total(t.failures, t.originFailures)], ["并发拒绝 · 503", total(t.rejected, t.originRejected)],
+            ["上游 HTTP 5xx", t.upstream], ["压缩正文节省", saving(t)],
+        ] : [
+            ["全站 HTTPS 当前连接", number(data.tcp)], ["近 1 分钟新建连接", number(data.interval?.connections ?? null)],
+            ["WireGuard 回程", t.wgUp ? "正常" : "异常"], ["SSH 备用回程", t.sshUp ? "正常" : "异常"],
+            ["443 累计接收", volume(t.bytesIn)], ["443 累计发送", volume(t.bytesOut)],
+        ];
+        for (const [label, value] of values) {
+            const cell = make("div", "");
+            cell.append(make("small", label), make("strong", typeof value === "string" ? value : number(value),
+                (typeof value === "number" && value > 0) || value === "异常" ? "fault" : ""));
+            stats.append(cell);
+        }
+        card.append(stats, make("p", id === "115" ? "错误按各进程本次启动累计 · 在「115 · 压缩」查看明细和调整并发" :
+            "全站 443 连接包含其他站点，不能换算为 Sub2API 请求数。"));
     }
 
     function compare() {
@@ -126,7 +236,16 @@
         const messages = [];
         if (data.memoryState !== "normal") messages.push("整机可用内存偏低、进程接近上限或出现内存等待，请先减少并发。");
         if (data.edge.killed + (data.direct?.killed ?? 0) > 0) messages.push("检测到进程曾因内存耗尽被终止。");
-        if (data.latest.failures > 0) messages.push(`本次采样新出现 ${data.latest.failures} 次转发失败。`);
+        if (data.direct) {
+            if (data.totals.originLimit === null) messages.push("回源采样缺失，合计数不可用。");
+            else if (data.totals.originLimit !== data.latest.limit) messages.push("两端并发上限尚未同步。");
+            if (data.latest.active >= data.latest.limit) messages.push("并发已满，新增请求可能被拒绝。");
+            const recent = data.history.filter(r => data.at - r[0] < 60000);
+            for (const [name, keys] of [["转发失败", [3, 12]], ["并发拒绝 503", [11, 13]], ["上游 5xx", [14]], ["解压校验失败", [15]]]) {
+                const count = recent.reduce((n, r) => n + keys.reduce((s, k) => s + (r[k] ?? 0), 0), 0);
+                if (count) messages.push(`近 1 分钟检测到 ${name} ${count} 次。`);
+            }
+        }
         if (data.totals.wgUp === 0 || data.totals.sshUp === 0) messages.push("Web 回程存在异常，请检查主备链路。");
         return messages.join(" ");
     }
@@ -143,9 +262,19 @@
         put("tcp", `现有 ${data.tcp} 条 TCP 连接`);
         put("zstd", number(totals.encoded));
         put("saving", totals.plain ? `请求体节省 ${((1 - totals.wire / totals.plain) * 100).toFixed(1)}%` : "尚无压缩样本");
-        put("errors", number(totals.failures));
+        put("active", usage(latest));
+        put("peak-hour", `近一小时峰值 ${totals.peak} · 回源并发 ${number(totals.originActive)} / ${number(totals.originLimit)}`);
+        for (const [key, value] of [["errors", total(totals.failures, totals.originFailures)],
+            ["rejected", total(totals.rejected, totals.originRejected)], ["upstream", totals.upstream], ["invalid", totals.invalid]]) {
+            put(key, number(value));
+            find("metric-" + key).classList.toggle("fault", value > 0);
+        }
+        put("error-detail", `入口 ${number(totals.failures)} · 回源 ${number(totals.originFailures)}`);
+        put("reject-detail", `入口 ${number(totals.rejected)} · 回源 ${number(totals.originRejected)}`);
+        showLimit();
+        for (const [id, label, value] of relayPlots) plot(id, data.history.map(r => [r[0], value(r)]), 1, label, number);
         put("bytes", `域名分流进程 ${mb(direct.current)}，上限 ${mb(direct.max)} · 已压缩请求体 ${mb(totals.plain)} → ${mb(totals.wire)}`);
-        put("note", "累计值从网关本次启动算起。TCP 连接数不等于并发请求数。网关最多同时处理 12 个请求，超出返回 503。");
+        put("note", "累计值从各进程本次启动算起。转发失败为两端代理错误事件之和，不含并发拒绝和上游 HTTP 5xx。并发峰值包含采样间的短请求，最多回看一小时。");
     }
 
     function web({ totals, latest, interval, tcp }) {
@@ -169,6 +298,8 @@
         const { edge, direct, latest, history } = data;
         find("web-counters").hidden = !primary;
         find("relay-counters").hidden = primary;
+        find("relay-plots").hidden = primary;
+        find("limit-panel").hidden = primary;
         if (primary) web(data); else relay(data);
         put("memory", available(data));
         put("capacity", `总计 ${Math.round(mib(data.total))} MiB · 可用 ${Math.round(100 * latest.available / data.total)}%`);
@@ -183,15 +314,16 @@
         plot("mem", history, 5, primary ? "HAProxy 内存" : "网关内存", mb);
         put("detail", `监测进程 OOM 终止 ${edge.killed + (direct?.killed ?? 0)} 次 · 整机 Swap 已用 ${mb(data.swap)} · 内存等待 ${data.pressure.toFixed(2)}%`);
         put("activity-title", `最近的${primary ? "全站 443 连接" : "请求"}活动（按约 10 秒汇总）`);
-        const rows = history.filter(row => row[1] > 0 || row[2] > 0 || row[3] > 0).slice(-30).reverse();
-        find("metric-events").replaceChildren(...rows.map(([at, requests, encoded, failures, , edgeBytes]) => {
+        const rows = history.filter(row => row[1] > 0 || row[2] > 0 || row[3] > 0 ||
+            (!primary && row.slice(11).some(n => n > 0))).slice(-30).reverse();
+        find("metric-events").replaceChildren(...rows.map(([at, requests, encoded, failures, , edgeBytes, , , , , , rejected, originFailures, originRejected, upstream, invalid]) => {
             const li = document.createElement("li");
             const when = document.createElement("time");
             when.textContent = clock(at);
             const value = document.createElement("span");
             value.textContent = primary ?
                 `新连接 +${requests} · 接收 ${mb(encoded)} · 发送 ${mb(failures)} · HAProxy ${mb(edgeBytes)}` :
-                `接收 +${requests} · 压缩 +${encoded} · 转发失败 +${failures} · 网关 ${mb(edgeBytes)}`;
+                `接收 ${number(requests)} · 压缩 ${number(encoded)} · 转发失败 ${number(total(failures, originFailures))} · 拒绝 ${number(total(rejected, originRejected))} · 上游 5xx ${number(upstream)} · 解压异常 ${number(invalid)}`;
             li.append(when, value);
             return li;
         }));
@@ -233,7 +365,7 @@
     async function refreshLoad() {
         if (busy || document.hidden) return;
         busy = true;
-        await Promise.all(Object.entries(endpoints).map(([id, url]) => read(id, url)));
+        await Promise.all([...Object.entries(endpoints).map(([id, url]) => read(id, url)), readLimit()]);
         busy = false;
         render();
     }

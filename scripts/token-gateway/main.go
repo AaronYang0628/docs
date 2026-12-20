@@ -67,7 +67,7 @@ func linkTransport(peer, backup string, config *tls.Config) *http.Transport {
 		TLSClientConfig:    config,
 		DisableCompression: true, ResponseHeaderTimeout: 600 * time.Second,
 		IdleConnTimeout: 60 * time.Second, TLSHandshakeTimeout: 8 * time.Second,
-		MaxIdleConnsPerHost: 12,
+		MaxIdleConnsPerHost: maxLimit,
 		DialContext: func(ctx context.Context, network, _ string) (net.Conn, error) {
 			conn, err := dialer.DialContext(ctx, network, peer)
 			if err != nil && backup != "" && ctx.Err() == nil {
@@ -138,6 +138,14 @@ func main() {
 	}
 	link := linkTransport(*peer, *backup, clientTLS(edge, *host, roots, client))
 	var stats counters
+	started := time.Now().UnixMilli()
+	if edge {
+		go stats.gate.follow(link.Clone())
+	} else if os.Getenv("TOKEN_LIMIT_CONTROL") == "1" {
+		if err := stats.gate.startControl(); err != nil {
+			log.Fatal("private limit controller unavailable")
+		}
+	}
 	if *metrics != "" {
 		addr, err := netip.ParseAddrPort(*metrics)
 		if err != nil || !addr.Addr().IsLoopback() || addr.Port() == 0 {
@@ -147,6 +155,9 @@ func main() {
 		mux.HandleFunc("GET /metrics", func(w http.ResponseWriter, _ *http.Request) {
 			fmt.Fprintf(w, "relay_requests_total %d\nrelay_failures_total %d\nrelay_encoded_total %d\nrelay_plain_bytes_total %d\nrelay_wire_bytes_total %d\n",
 				stats.requests.Load(), stats.failures.Load(), stats.encoded.Load(), stats.plain.Load(), stats.wire.Load())
+			s := stats.gate.snapshot()
+			fmt.Fprintf(w, "relay_rejected_total %d\nrelay_upstream_5xx_total %d\nrelay_invalid_total %d\nrelay_inflight %d\nrelay_peak_hour %d\nrelay_limit %d\nrelay_started_ms %d\n",
+				stats.rejected.Load(), stats.upstream.Load(), stats.invalid.Load(), s.Active, s.Peak, s.Limit, started)
 		})
 		local := http.Server{Addr: *metrics, Handler: mux, ReadHeaderTimeout: 5 * time.Second}
 		go func() { log.Fatal(local.ListenAndServe()) }()

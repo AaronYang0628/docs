@@ -5,6 +5,47 @@ const time = at => new Date(at).toLocaleTimeString("zh-CN", { hour12: false });
 const summary = answers => answers.map(a => a.address).join("、") || "未收到应答";
 let expected = null;
 let previewing = false;
+let publishing = false, unlocked = false, lastWrite = null;
+
+function rolloutControls() {
+    const current = lastWrite?.percent ?? expected;
+    const rollback = current === 10;
+    const button = byId("rollout-apply");
+    byId("control-state").textContent = unlocked ? "手动发布" : "发布已锁定";
+    button.textContent = rollback ? "回退至仅 47" : "发布 90 : 10";
+    button.disabled = publishing || !unlocked || ![0, 10].includes(current) || (!rollback && !!lastWrite);
+    byId("rollout-status").textContent = !unlocked ? (rollback ?
+        "云端已启用 90 : 10。面板 DNS 写入已锁定；回退请在阿里云确认 47 健康且启用，再暂停 115 记录并保留服务排空。" :
+        "面板只开放配比预检。手动发布需要预置权重记录并启用专用发布服务。") :
+        rollback ? "回退会在确认 47 健康后暂停 115 解析。已缓存地址与现有连接仍需排空。" :
+        "仅允许 47 占 90%、115 占 10% 的固定首轮配置，不跟随上方预检滑块。";
+}
+
+byId("rollout-apply").onclick = async () => {
+    if (publishing || byId("rollout-apply").disabled || !unlocked) return;
+    const from = lastWrite?.percent ?? expected;
+    const target = 10 - from;
+    if (!confirm(`修改 token.72602.space 生产 DNS：47 ${100 - target}%，115 ${target}%，TTL 600 秒。确认执行？`)) return;
+    publishing = true;
+    rolloutControls();
+    const result = byId("rollout-result");
+    result.textContent = "正在校验生产配置并回读，请勿重复操作…";
+    try {
+        const res = await fetch("rollout", { method: "POST", mode: "same-origin", credentials: "same-origin",
+            redirect: "error", signal: AbortSignal.timeout(62000),
+            headers: { "Content-Type": "application/json", "X-Traffic-Control": "1" },
+            body: JSON.stringify({ expected: from, secondaryPercent: target, requestId: crypto.randomUUID() }) });
+        if (!res.ok || (await res.json()).secondaryPercent !== target) throw new Error();
+        lastWrite = { at: Date.now(), percent: target };
+        result.textContent = `云端已回读 47 ${100 - target}% / 115 ${target}%。快照与缓存稍后更新。`;
+    } catch {
+        result.textContent = "未确认发布结果。请核对最新云端配置，勿重复提交。";
+    } finally {
+        publishing = false;
+        rolloutControls();
+        refresh();
+    }
+};
 
 function draft() {
     const value = byId("slider").valueAsNumber;
@@ -55,19 +96,24 @@ function text(tag, value) {
 }
 
 function showConfiguration(config, latest) {
-    const known = ["primary", "changed"].includes(config?.status);
-    const next = known && Number.isInteger(config.secondaryPercent) ? config.secondaryPercent : null;
+    const primary = config?.status === "primary";
+    const canary = config?.status === "canary";
+    const known = primary || canary || config?.status === "changed";
+    const next = primary || canary ? config.secondaryPercent : null;
+    if (lastWrite && known && (config.observedAt > lastWrite.at || next === lastWrite.percent)) lastWrite = null;
     if (expected !== next) {
         expected = next;
         draft();
     }
-    const primary = config?.status === "primary";
+    rolloutControls();
+    const allowed = canary ? ["47.110.67.161", "115.29.224.174"] : ["47.110.67.161"];
     const confirmed = latest?.results.length === 2 && latest.results.every(r =>
-        r.answers.length === 1 && r.answers[0].address === "47.110.67.161" &&
+        r.answers.length === 1 && allowed.includes(r.answers[0].address) &&
         (config?.ttl == null || config.ttl === r.answers[0].ttl));
-    byId("provider").textContent = primary ? "仅 47" : known ? "偏离预期" :
+    byId("rollout-stage").textContent = canary ? "115 · 首轮灰度" : primary ? "115 · 定向验收" : "115 · 待核对";
+    byId("provider").textContent = primary ? "仅 47" : canary ? "灰度 90 : 10" : known ? "偏离预期" :
         config?.status === "stale" ? "采集超时" : "尚未确认";
-    byId("provider").classList.toggle("warn", !primary);
+    byId("provider").classList.toggle("warn", !primary && !canary);
     byId("primary").textContent = `47 · ${known ? config.primaryPercent + "%" : "—"}`;
     byId("secondary").textContent = `115 · ${known ? config.secondaryPercent + "%" : "—"}`;
     byId("allocation").hidden = !known;
@@ -76,9 +122,10 @@ function showConfiguration(config, latest) {
     byId("policy").textContent = known ?
         `权重解析${config.weighted === null ? "状态未知" : config.weighted ? "已启用" : "未启用"} · TTL ${config.ttl ?? "—"} 秒` :
         "当前没有可信的配置快照，不能用 DNS 采样比例代替云端配置。";
-    byId("consistency").textContent = !known || !latest ? "未知" : primary && confirmed ? "两台均确认 47" : "需复核";
-    byId("drift").textContent = known && !primary ? "云端配置已偏离 47 独占目标，请检查解析记录。" :
-        primary && latest && !confirmed ? "权威 DNS 尚未全部确认 47 和 TTL，请检查下方应答。" : "";
+    byId("consistency").textContent = !known || !latest ? "未知" : primary && confirmed ? "两台均确认 47" :
+        canary && confirmed ? "应答地址和 TTL 符合预期" : "需复核";
+    byId("drift").textContent = known && !primary && !canary ? "云端配置不在仅 47 或首轮 90 : 10 范围内，请检查解析记录。" :
+        known && latest && !confirmed ? "请复核权威 DNS 的应答地址和 TTL。" : "";
 }
 
 function render({ history, config, validatedAt }) {
@@ -124,7 +171,12 @@ async function refresh() {
     if (byId("refresh").disabled) return;
     byId("refresh").disabled = true;
     try {
-        const response = await fetch("dns.json", { credentials: "same-origin", cache: "no-store", signal: AbortSignal.timeout(8000) });
+        const [response, enabled] = await Promise.all([
+            fetch("dns.json", { credentials: "same-origin", cache: "no-store", signal: AbortSignal.timeout(8000) }),
+            fetch("rollout", { credentials: "same-origin", cache: "no-store", signal: AbortSignal.timeout(4000) })
+                .then(async r => r.ok && (await r.json()).enabled === true).catch(() => false),
+        ]);
+        unlocked = enabled;
         if (response.status === 401) {
             location.replace("/dashboard?traffic=dns");
             return;

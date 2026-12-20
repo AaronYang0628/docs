@@ -7,8 +7,8 @@ const origin = "https://uptime.72602.space";
 const login = { origin, "x-traffic-session": "1", authorization: "Bearer unit.test.fixture" };
 const files = assets();
 
-function app(verify) {
-    const serve = handler(files, guard(verify));
+function app(verify, operator) {
+    const serve = handler(files, guard(verify, operator));
     return async (url, method = "GET", headers = {}) => {
         const res = {
             headers: {},
@@ -23,13 +23,27 @@ function app(verify) {
 
 test("anonymous and unrecognized sessions never receive HTML, assets or DNS samples", async () => {
     const request = app(() => assert.fail("no Kuma login for ordinary GET"));
-    for (const url of [...files.keys(), "/traffic", "/traffic/lab", "/traffic/dns.json", "/traffic/load.json", "/traffic/primary-load.json", "/traffic/control", "/traffic/preview", "/traffic/apply"]) {
+    for (const url of [...files.keys(), "/traffic", "/traffic/lab", "/traffic/dns.json", "/traffic/load.json", "/traffic/primary-load.json", "/traffic/control", "/traffic/preview", "/traffic/apply", "/traffic/limit", "/traffic/rollout"]) {
         for (const method of ["GET", "HEAD"]) {
             const res = await request(url + "?test=1", method, { cookie: "__Host-uptime-traffic=unknown" });
             assert.equal(res.status, ["/traffic", "/traffic/", "/traffic/lab", "/traffic/lab/"].includes(url) ? 302 : 401);
             if (res.status === 302) assert.match(res.headers.Location, /^\/dashboard\?traffic=(lab|dns)$/);
             assert.equal(res.body, undefined);
             assert.equal(res.headers["Cache-Control"], "no-store");
+        }
+    }
+});
+
+test("gateway and rollout writes require a verified pinned operator and same-origin control header", async () => {
+    for (const admin of [false, true]) {
+        const request = app(() => true, () => admin);
+        const auth = await request("/traffic/session", "POST", login);
+        const cookie = auth.headers["Set-Cookie"].split(";")[0];
+        for (const path of ["/traffic/limit", "/traffic/rollout"]) {
+            assert.equal((await request(path, "POST")).status, 401);
+            assert.equal((await request(path, "POST", { cookie, origin })).status, 403);
+            assert.equal((await request(path, "POST", { cookie, origin: "https://example.org", "x-traffic-control": "1" })).status, 403);
+            assert.equal((await request(path, "POST", { cookie, origin, "x-traffic-control": "1" })).status, admin ? 400 : 403);
         }
     }
 });

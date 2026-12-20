@@ -1,4 +1,4 @@
-# Paired request relay — secondary candidate
+# Paired request relay — secondary entry
 
 This is a standalone candidate binary, separate from the synthetic test
 service and its credentials. It has no default hostname, peers, certificates
@@ -29,7 +29,9 @@ fixed private HTTPS destination with the public hostname verified. Response
 chunks are flushed immediately. A second private dial can be attempted only
 when the first TCP connection has not been established.
 
-Optional loopback-only counters measure requests and relay failures. The
+Optional loopback-only counters measure admitted requests, in-flight and
+rolling peak concurrency, transport errors, local busy rejections, invalid
+frames and upstream 5xx responses (counted at the origin only). The
 byte counters include only completed encoded uploads and exclude protocol
 overhead. They do not represent provider token usage, total interface traffic
 or the request share of other gateways.
@@ -41,7 +43,19 @@ ports, with no two-hour timeout. Its separate nftables table blocks direct
 access to the internal listeners. A systemd readiness notification enables
 the redirect only after both listeners are bound. The two exact SNI names
 go to distinct loopback services, unknown names are rejected, and HTTP for
-the production Host redirects to HTTPS. Public DNS still advertises 47 only.
+the production Host redirects to HTTPS. The same protected listener serves
+the 115 share of the manual DNS canary. Drain DNS and connections before
+stopping it, including for a rollback.
+
+Both relays default to 12 in flight without configuration. The production
+origin's systemd-activated local socket accepts versioned 8–24 changes from
+the Uptime observer UID only. The edge reads and acknowledges the current
+setting over a separate HTTP transport on the existing mTLS link; only the
+fixed internal Host can reach this read-only endpoint. New admissions honor
+a lower limit without interrupting streams. Ordinary bodyless GET/HEAD bursts
+can wait up to 500 ms per hop (32 waiting per hop); uploads and upgrades do
+not queue. The first canary uses 16. To exercise the memory ceiling on a
+disposable local fixture: `RELAY_LOAD_TEST=1 GOMEMLIMIT=320MiB GOMAXPROCS=2 go test -mod=readonly -run '^TestMaximumRelayLoad$' .`.
 
 ## Single-client validation (no DNS change)
 

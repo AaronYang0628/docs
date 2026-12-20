@@ -90,6 +90,15 @@ hr { border: 0; border-top: 1px solid var(--border); margin: 22px 0; }
 .compare-stats { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; margin-top: 12px; }
 .compare-stats strong { display: block; font-size: clamp(16px, 2vw, 21px); }
 .compare-card p { margin-top: 9px; font-size: 13px; }
+.gateway-stats { border-top: 1px solid #d8d3f0; padding-top: 10px; }
+.gateway-stats small, .gateway-stats strong { display: block; }
+.gateway-stats strong { font-size: 16px; }
+#limit-panel { background: #f5f3ff; border-radius: 10px; margin-top: 14px; padding: 14px; }
+#limit-panel small { display: block; margin-top: 7px; }
+#limit-result:not(:empty), #rollout-result:not(:empty), #rollout-status, #rollout-apply { margin-top: 10px; }
+#relay-plots path { color: var(--warn); }
+#relay-plots #active-path { color: var(--b); }
+.fault { color: #ad351e; }
 #compare-window { font-size: 13px; padding: 5px 7px; }
 #compare-plots svg { background: linear-gradient(transparent 49%,var(--border) 50%,transparent 51%); }
 #compare-plots .row { gap: 4px; }

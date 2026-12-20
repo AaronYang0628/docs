@@ -8,13 +8,26 @@ function fixture() {
         at, cores: 2, total: 1800, swap: 0, swapTotal: 4000, pressure: 0, tcp: 2, load: [0.25, 0.2, 0.1],
         edge: { current: 23, peak: 50, max: 384, killed: 0 },
         direct: { current: 5, peak: 8, max: 96, killed: 0 },
-        totals: { requests: 1234, failures: 0, plain: 10000, wire: 1250, encoded: 123 },
+        totals: { requests: 1234, failures: 0, plain: 10000, wire: 1250, encoded: 123, peak: 15,
+            originActive: 1, originLimit: 12, originFailures: 0, originRejected: 2, upstream: 3, invalid: 0, rejected: 2 },
         history: Array.from({ length: 8 }, (_, i) => ({
             at: at - (7 - i) * 10000, requests: i, encoded: 1, available: 1200, edge: 23,
-            failures: 0, cpu: 3.2, rx: 0.3, tx: 0.2,
+            failures: 0, cpu: 3.2, rx: 0.3, tx: 0.2, active: 2, limit: 12,
+            originFailures: 0, rejected: 0, originRejected: 0, upstream: 0, invalid: 0,
         })),
     };
 }
+
+test("keep in-flight streams during a limit reduction and preserve missing origin samples", () => {
+    const data = fixture();
+    Object.assign(data.history.at(-1), { active: 15, rejected: 2, originFailures: null, originRejected: null, upstream: null, invalid: null });
+    Object.assign(data.totals, { originActive: null, originLimit: null, originFailures: null, originRejected: null, upstream: null, invalid: null });
+    const projected = summarize(data, at);
+    assert.deepEqual(projected.history.at(-1).slice(9), [15, 12, 2, null, null, null, null]);
+    assert.equal(projected.totals.originFailures, null);
+    data.history.at(-1).limit = 0;
+    assert.throws(() => summarize(data, at));
+});
 
 test("a counter reset creates a partial interval, never a false zero or a negative rate", () => {
     const data = fixture();

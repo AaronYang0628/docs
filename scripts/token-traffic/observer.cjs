@@ -9,7 +9,7 @@ const path = require("node:path");
 const { performance } = require("node:perf_hooks");
 const { guard } = require("./auth.cjs");
 const { configuration, lastValidation } = require("./configuration.cjs");
-const { preflight } = require("./control.cjs");
+const { preflight, administer } = require("./control.cjs");
 const { load } = require("./load.cjs");
 
 const hostname = "token.72602.space";
@@ -67,7 +67,9 @@ function handler(files, authorize = guard()) {
             res.writeHead(503).end();
             return;
         }
-        if (["/traffic/control", "/traffic/preview", "/traffic/apply"].includes(route)) {
+        if (route === "/traffic/limit" || route === "/traffic/rollout") {
+            await administer(req, res, route);
+        } else if (["/traffic/control", "/traffic/preview", "/traffic/apply"].includes(route)) {
             await preflight(req, res, route);
         } else if (route === "/traffic" || route === "/traffic/lab") {
             res.writeHead(308, { Location: route + "/" }).end();

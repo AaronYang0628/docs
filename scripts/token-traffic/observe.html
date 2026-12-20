@@ -62,7 +62,23 @@
           <div><small>近 1 分钟请求</small><b id="metric-rpm"></b><small id="metric-last"></small></div>
           <div><small>网关累计接收</small><b id="metric-total"></b><small id="metric-tcp"></small></div>
           <div><small>累计压缩请求</small><b id="metric-zstd"></b><small id="metric-saving"></small></div>
-          <div><small>累计转发失败</small><b id="metric-errors"></b><small>不含上游 HTTP 错误</small></div>
+          <div><small>当前并发 / 上限</small><b id="metric-active"></b><small id="metric-peak-hour"></small></div>
+          <div><small>累计转发失败</small><b id="metric-errors"></b><small id="metric-error-detail"></small></div>
+          <div><small>并发拒绝 · 503</small><b id="metric-rejected"></b><small id="metric-reject-detail"></small></div>
+          <div><small>上游 HTTP 5xx</small><b id="metric-upstream"></b><small>仅回源端收到的上游响应</small></div>
+          <div><small>解压校验失败</small><b id="metric-invalid"></b><small>无效压缩正文</small></div>
+        </div>
+        <div id="limit-panel" hidden>
+          <div class="row">
+            <div><h3>并发管理 · 115 与回源端</h3><p id="limit-status"></p></div>
+            <div class="tools">
+              <label for="limit-select">目标并发</label>
+              <select id="limit-select" disabled></select>
+              <button id="limit-apply" class="primary" disabled>调整上限</button>
+            </div>
+          </div>
+          <p id="limit-result" role="status"></p>
+          <small>两端同步，重启后保留。调低时已有请求继续，降到新上限以下才接收新请求。</small>
         </div>
         <div class="load-grid">
           <div><small>整机可用内存</small><b id="metric-memory"></b><small id="metric-capacity"></small></div>
@@ -75,6 +91,7 @@
           <div><small class="a" id="req-label"></small><svg viewBox="0 0 480 72" preserveAspectRatio="none" role="img" aria-labelledby="req-label"><path id="req-path" stroke="currentColor" stroke-width="2" fill="none"/></svg></div>
           <div><small class="b" id="mem-label"></small><svg viewBox="0 0 480 72" preserveAspectRatio="none" role="img" aria-label="网关内存占用"><path id="mem-path" stroke="currentColor" stroke-width="2" fill="none"/></svg></div>
         </div>
+        <div class="load-plots" id="relay-plots" hidden></div>
         <p id="metric-detail"></p>
         <p id="metric-bytes"></p>
         <details id="metric-activity">
@@ -94,7 +111,7 @@
       <p class="warn" id="drift" role="alert"></p>
       <hr>
       <div class="row">
-        <div><h3>115 · 可定向测试</h3><p id="last-validation">尚无定向 HTTPS 验收结果。</p><p>可从任意公网 IPv4 使用原域名定向连接 115。公共 DNS 调权仍只开放预检。</p></div>
+        <div><h3 id="rollout-stage">115 · 定向验收</h3><p id="last-validation">尚无定向 HTTPS 验收结果。</p><p>定向检查覆盖首页、登录页、Helper 和 API 鉴权，不代表已完成用户登录。</p></div>
         <a class="lab-link" href="lab/">进入分流演练 →</a>
       </div>
     </section>
@@ -114,10 +131,15 @@
       <section>
         <div class="row"><h2>手动配比预检</h2><strong class="badge locked" id="control-state">发布已锁定</strong></div>
         <p id="reason">目标为 DNS 应答比例。预检会与当前配置比对，不写入 DNS，也不排队执行。</p>
-        <label for="slider" class="row">拟定比例 <b id="draft">47 · 95% / 115 · 5%</b></label>
-        <input id="slider" type="range" min="0" max="100" value="5" step="1" aria-label="拟定的 115 解析占比">
+        <label for="slider" class="row">拟定比例 <b id="draft">47 · 90% / 115 · 10%</b></label>
+        <input id="slider" type="range" min="0" max="100" value="10" step="1" aria-label="拟定的 115 解析占比">
         <div class="pair"><button id="primary-only">预选全切 47</button><button class="primary" id="preview" disabled>校验配比</button></div>
         <p id="preview-result" role="status" aria-live="polite"></p>
+        <hr>
+        <h3>首轮灰度 · 90 : 10</h3>
+        <p id="rollout-status">正在核对发布条件…</p>
+        <button id="rollout-apply" class="primary wide" disabled>发布 90 : 10</button>
+        <p id="rollout-result" role="status"></p>
         <hr>
         <div class="row"><h3>解析一致性</h3><strong id="consistency">—</strong></div>
       </section>

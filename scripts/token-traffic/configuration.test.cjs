@@ -16,6 +16,10 @@ test("display the provider configuration independently of DNS sampling; exclude 
     const alternate = { ...single, primaryOnly: false, weighted: true, secondaryEnabled: true,
         primaryPercent: 95, secondaryPercent: 5 };
     assert.equal(project(alternate, now).status, "changed");
+    const canary = { ...alternate, primaryPercent: 90, secondaryPercent: 10 };
+    assert.equal(project(canary, now).status, "canary");
+    assert.equal(project({ ...canary, weighted: false }, now).status, "changed");
+    assert.equal(project({ ...canary, ttl: 60 }, now).status, "changed");
 });
 
 test("missing, inconsistent or stale provider results cannot assert 47 is exclusive", () => {

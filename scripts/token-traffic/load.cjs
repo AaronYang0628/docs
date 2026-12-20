@@ -30,14 +30,21 @@ function summarize(data, now = Date.now(), primary = false) {
     const direct = primary ? null : fields(data.direct, limits);
     const totals = fields(data.totals, primary ?
         ["connections", "peakConnections", "bytesIn", "bytesOut", "wgUp", "sshUp", "wgCurrent", "sshCurrent"] :
-        ["requests", "encoded", "failures", "plain", "wire"]);
+        ["requests", "encoded", "failures", "plain", "wire", "rejected", "peak"],
+        primary ? [] : ["originActive", "originLimit", "originFailures", "originRejected", "upstream", "invalid"]);
     const activity = primary ? ["connections", "httpsIn", "httpsOut"] : ["requests", "encoded", "failures"];
-    const samples = data.history.map(p => fields(p, ["at", "available", "edge"],
-        [...activity, "cpu", "rx", "tx"]));
+    const errors = primary ? [] : ["rejected", "originFailures", "originRejected", "upstream", "invalid"];
+    const samples = data.history.map(p => fields(p, ["at", "available", "edge", ...(primary ? [] : ["active", "limit"])],
+        [...activity, "cpu", "rx", "tx", ...errors]));
     if (!host.total || (!primary && (!edge.max || !direct.max)) || samples.at(-1).at !== host.at ||
         samples.some((p, i) => p.available > host.total || p.cpu > 100 ||
             p.at < host.at - 3600000 || (i && p.at <= samples[i - 1].at))) throw new Error("invalid time series");
     const latest = samples.at(-1);
+    if (!primary && (samples.some(p => !Number.isInteger(p.limit) || p.limit < 8 || p.limit > 24 ||
+        !Number.isInteger(p.active) || p.active > 24) || totals.peak < latest.active || totals.peak > 24 ||
+        (totals.originLimit !== null && (totals.originLimit < 8 || totals.originLimit > 24)))) {
+        throw new Error("invalid concurrency");
+    }
     // HAProxy can report memory.max=max (represented by zero, not a zero-byte limit).
     const ratio = Math.max(1 - latest.available / host.total, edge.max ? edge.current / edge.max : 0,
         direct ? direct.current / direct.max : 0);
@@ -51,7 +58,8 @@ function summarize(data, now = Date.now(), primary = false) {
         complete: known.length === recent.length && host.at - samples[0].at >= 60000,
     } : null;
     // Use compact tuples for the chart. Retain gaps rather than inventing zeros.
-    const history = samples.map(p => [p.at, ...activity.map(key => p[key]), p.available, p.edge, p.cpu, p.rx, p.tx]);
+    const history = samples.map(p => [p.at, ...activity.map(key => p[key]), p.available, p.edge, p.cpu, p.rx, p.tx,
+        ...(primary ? [] : [p.active, p.limit, ...errors.map(key => p[key])])]);
     return { status: "ok", ...host, load: Object.values(fields(data.load, [0, 1, 2])),
         edge, direct, totals, latest, memoryState: pressure, interval, history };
 }
