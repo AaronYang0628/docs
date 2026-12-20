@@ -67,6 +67,30 @@ cat /run/uptime-traffic/status.json
 不能将 `status.json` 用 `subPath` 单独挂入。Pod 不接收 AliDNS 凭据，目录中不得放入凭据、
 日志或套接字。
 
+配比预检使用独立的主机 Unix socket。应用 `traffic.yaml` 前，在 `72602-minipc`
+以 root 所有权安装并启用 socket unit；observer Pod 只读挂载专用目录。先验证 unit，
+再安装、启用，最后检查 socket 的 ACL：
+
+```bash
+base=/home/aaron/Ops/ops-private/services/token-secondary/control
+sudo systemd-analyze verify "$base/token-secondary-control.socket" \
+  "$base/token-secondary-control.service"
+sudo install -o root -g root -m 0644 \
+  "$base/token-secondary-control.socket" \
+  "$base/token-secondary-control.service" /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now token-secondary-control.socket
+systemctl is-active token-secondary-control.socket
+getfacl -n /run/token-secondary-control/control.sock
+```
+
+Socket 位于 `/run/token-secondary-control/control.sock`，由 root 持有，ACL 仅授予
+UID `65532` 读写；服务端还以 `SO_PEERCRED` 再次限制为 UID `65532`。目录和 socket
+不得与 DNS 快照目录混用。确认 `traffic.yaml` 将该目录以只读方式挂载到 observer 后，
+再部署工作负载；验证 Pod 内 `/run/token-secondary-control` 为只读挂载，并通过受限接口检查
+预检。撤回时先恢复不挂载控制 socket 的观察服务并确认正常，再禁用 socket、停止 service，
+删除两个 unit 并执行 `daemon-reload`。
+
 <p> <b>2.apply</b> 配置与工作负载</p>
 
 先生成供观察服务和 Kuma 导航栏共同使用的 ConfigMap，再创建引用它的工作负载；
@@ -133,6 +157,11 @@ Ingress 使用 `nginx`，由 `lets-encrypt` 签发 TLS：`/` 路由到 `uptime-k
 一条 A 记录，TTL `600`、权重功能关闭；页面显示的 `47=100%` 是单地址占比，不代表手动权重生效。
 DNS 权威样本和 AliDNS 配置都不是实际请求量；演练中的 `115` 不表示它可接生产流量。
 `/traffic/lab/` 是浏览器本地模拟，状态保存在本地，不会写 DNS 或驱动生产切流。
+受限预检对 `95/5` 与 `100/0` 均返回 `200` 且保持 `locked`；状态冲突返回 `409`，
+未登录预检返回 `401`。正式发布接口始终返回 `423`，没有实际写入接口，也未接入云端调权。
+目前 `47.110.67.161` 仍是唯一启用的入口；`115.29.224.174` 已获准进行独立候选验收，
+双回程 TLS 1.3 跨主机隔离测试已通过。这些结果不代表公网就绪，不改变 DNS 或 DNS 配置。
+页面显示的定向 HTTPS 最近成功时间是单次观测，不能证明持续健康。
 升级时 Kuma 数据库中的监控项和通知配置原为 0，需在 UI 中按需配置。
 
 静态页面资源更新后重新生成 ConfigMap 并重启观察服务，以刷新内存中的资源：
