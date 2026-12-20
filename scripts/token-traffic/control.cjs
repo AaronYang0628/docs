@@ -1,6 +1,7 @@
 "use strict";
 
 const http = require("node:http");
+const { validWeights, sameWeights, nodes } = require("./configuration.cjs");
 
 // The preview socket is independent of the writer. No browser credentials
 // or headers are forwarded to either host service.
@@ -42,33 +43,17 @@ function respond(res, code, value) {
     res.writeHead(code, { "Content-Type": "application/json" }).end(JSON.stringify({ locked: true, ...value }));
 }
 
-function percent(value) {
-    return Number.isInteger(value) && value >= 0 && value <= 100;
-}
-
 async function preflight(req, res, route, call = rpc) {
     if (route === "/traffic/apply") return respond(res, 423, { reason: "acceptance_required" });
     const preview = route === "/traffic/preview";
     if (req.method !== (preview ? "POST" : "GET")) return respond(res, 405, { reason: "method" });
     let payload;
     if (preview) {
-        if (req.headers["content-type"] !== "application/json" || !/^\d{1,3}$/.test(req.headers["content-length"] || "")) {
+        const data = await input(req);
+        if (!data || Object.keys(data).length !== 2 || !validWeights(data.expected) || !validWeights(data.target)) {
             return respond(res, 400, { reason: "invalid_request" });
         }
-        try {
-            let body = "";
-            for await (const chunk of req) {
-                body += chunk;
-                if (body.length > 256) throw new Error("oversized request");
-            }
-            const input = JSON.parse(body);
-            if (!percent(input.secondaryPercent) || !percent(input.expected) || Object.keys(input).length !== 2) {
-                throw new Error("invalid allocation");
-            }
-            payload = { secondaryPercent: input.secondaryPercent, expected: input.expected };
-        } catch {
-            return respond(res, 400, { reason: "invalid_request" });
-        }
+        payload = { expected: data.expected, target: data.target };
     }
     try {
         const { code, data } = await call(preview ? "/preview" : "/status", payload);
@@ -77,9 +62,10 @@ async function preflight(req, res, route, call = rpc) {
             throw new Error("unverified control mode");
         }
         if (!preview) return respond(res, 200, { reason: data.reason });
-        if (data.secondaryPercent !== payload.secondaryPercent || data.primaryPercent !== 100 - payload.secondaryPercent ||
-            data.expected !== payload.expected) throw new Error("invalid preview");
-        return respond(res, 200, { reason: data.reason, primaryPercent: data.primaryPercent, ...payload });
+        if (!sameWeights(data.target, payload.target) || !sameWeights(data.expected, payload.expected)) {
+            throw new Error("invalid preview");
+        }
+        return respond(res, 200, { reason: data.reason, ...payload });
     } catch {
         return respond(res, 503, { reason: "unavailable" });
     }
@@ -126,22 +112,26 @@ async function administer(req, res, route, call = request) {
         }
         if (route !== "/traffic/rollout") return reply(404);
         if (post && (!v || Object.keys(v).length !== 3 ||
-            ![v.expected, v.secondaryPercent].every(n => percent(n) && n < 100) ||
-            v.secondaryPercent === v.expected || typeof v.requestId !== "string" ||
+            !validWeights(v.expected) || !validWeights(v.target) ||
+            sameWeights(v.expected, v.target) || typeof v.requestId !== "string" ||
             !/^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/.test(v.requestId))) return reply(400);
         let enabled = false;
         try {
             const status = await call("rollout", "/status");
-            enabled = status.code === 200 && status.data.enabled === true;
+            enabled = status.code === 200 && status.data.enabled === true &&
+                JSON.stringify(status.data.nodes) === JSON.stringify(nodes);
         } catch { /* No writer provisioned. */ }
         if (!post) return reply(200, { enabled });
         if (!enabled) return reply(423, { enabled: false });
-        const { expected, secondaryPercent, requestId } = v;
-        const { code, data } = await call("rollout", "/apply", { expected, secondaryPercent, requestId });
-        if ([409, 423, 429].includes(code)) return reply(code);
-        if (code !== 200 || data.primaryPercent !== 100 - secondaryPercent ||
-            data.secondaryPercent !== secondaryPercent) return reply(503);
-        return reply(200, { primaryPercent: 100 - secondaryPercent, secondaryPercent });
+        const { expected, target, requestId } = v;
+        const { code, data } = await call("rollout", "/apply", { expected, target, requestId });
+        if ([409, 423, 429, 502, 503].includes(code)) {
+            const allowed = ["primary_restored", "health_check_failed", "state_changed", "request_replayed",
+                "recovery_unverified", "unchanged", "disabled"];
+            return reply(code, { reason: allowed.includes(data?.error) ? data.error : "unavailable" });
+        }
+        if (code !== 200 || !sameWeights(data.weights, target)) return reply(503);
+        return reply(200, { weights: target });
     } catch {
         return reply(503);
     }

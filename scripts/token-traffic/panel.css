@@ -83,7 +83,13 @@ button.primary:hover:not(:disabled) { background: #294363; }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 11px; }
 .pair button { padding-inline: 5px; }
 hr { border: 0; border-top: 1px solid var(--border); margin: 22px 0; }
-#slider { width: 100%; margin: 14px 0 0; cursor: pointer; accent-color: var(--b); }
+.shares { height: 13px; margin-top: 8px; border-radius: 8px; overflow: hidden; }
+.shares svg { display: block; width: 100%; height: 100%; fill: currentColor; }
+.weight-edit { display: grid; grid-template-columns: 30px minmax(0, 1fr) 40px auto; align-items: center; gap: 8px; margin-bottom: 12px; }
+.weight-edit input { width: 100%; margin: 0; accent-color: currentColor; color: inherit; }
+.weight-edit output { margin: 0; text-align: right; }
+.weight-edit button, #reset-draft { padding: 5px 8px; font-size: 13px; }
+#draft { font-size: 14px; }
 #custom { margin: 16px 0 10px; }
 .node { display: grid; grid-template-columns: 1.5fr 1fr 1fr 1fr 1fr; align-items: center; gap: 12px; margin-top: 16px; border-top: 1px solid var(--border); padding-top: 15px; }
 .node small { display: block; margin-bottom: 3px; }
@@ -122,9 +128,6 @@ hr { border: 0; border-top: 1px solid var(--border); margin: 22px 0; }
 #limit-panel small { display: block; margin-top: 7px; }
 #limit-result:not(:empty), #rollout-result:not(:empty), #rollout-status { margin-top: 10px; }
 #allocation-control { scroll-margin-top: 14px; }
-#weights .presets { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
-#weights .presets button { padding: 6px 0; }
-#weights button[aria-pressed=true] { background: #eeeaff; border-color: var(--b); color: var(--b); }
 #weights hr { margin-block: 16px; }
 #weights #primary-only { color: var(--a); border-color: var(--a); }
 #rollout-status { font-size: 13px; }

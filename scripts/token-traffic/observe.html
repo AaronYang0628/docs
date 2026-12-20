@@ -132,26 +132,38 @@
       <section>
         <div class="row"><h2>生产解析配置</h2><strong class="badge" id="provider">核对中</strong></div>
         <div class="measure">
-          <div class="row"><b class="a" id="primary">47 · —</b><b class="b" id="secondary">115 · —</b></div>
-          <meter id="allocation" min="0" max="100" aria-label="47 生产解析配置比例" hidden></meter>
+          <div class="row"><b class="a" id="primary">47 · —</b><b class="b" id="secondary">115 · —</b><b class="c" id="wrq">120 · —</b></div>
+          <div class="shares" id="allocation" hidden>
+            <svg viewBox="0 0 100 1" preserveAspectRatio="none" aria-hidden="true">
+              <rect class="a" height="1"/><rect class="b" height="1"/><rect class="c" height="1"/>
+            </svg>
+          </div>
         </div>
         <div class="row trend-title"><p id="policy"></p><small id="verified"></small></div>
         <p class="warn" id="drift" role="alert"></p>
         <div class="row trend-title"><h3>解析一致性</h3><strong id="consistency">—</strong></div>
         <hr>
-        <h3 id="rollout-stage">115 · 定向验收</h3>
+        <h3 id="rollout-stage">压缩入口 · 定向验收</h3>
         <p id="last-validation">尚无定向 HTTPS 验收结果。</p>
+        <p id="wrq-validation"></p>
         <small>检查首页、登录页、Helper 和 API 鉴权，不含实际登录。</small>
       </section>
       <section id="weights">
         <div class="row"><h2>调整 DNS 权重</h2><strong class="badge locked" id="control-state">核对中</strong></div>
-        <p id="reason">调整 115 的解析占比，剩余权重归 47。拖动滑块只修改草稿。</p>
-        <label for="slider" class="row">目标配比 <b id="draft">—</b></label>
-        <input id="slider" type="range" min="0" max="99" value="10" step="1" disabled aria-label="拟定的 115 解析占比">
-        <div class="presets" aria-label="115 占比快捷选择">
-          <button data-percent="10">10%</button><button data-percent="20">20%</button>
-          <button data-percent="30">30%</button><button data-percent="50">50%</button>
+        <p id="reason">分别调整 115 和 120，剩余比例归 47（至少 1%）。设为 0 可暂停单个入口。确认前仅修改草稿。</p>
+        <div class="weight-edit b">
+          <label for="slider">115</label>
+          <input id="slider" type="range" min="0" max="99" step="1" value="0" disabled>
+          <output id="draft-115" for="slider">—</output>
+          <button id="pause-115" disabled>暂停</button>
         </div>
+        <div class="weight-edit c">
+          <label for="wrq-slider">120</label>
+          <input id="wrq-slider" type="range" min="0" max="99" step="1" value="0" disabled>
+          <output id="draft-120" for="wrq-slider">—</output>
+          <button id="pause-120" disabled>暂停</button>
+        </div>
+        <div class="row"><b id="draft">—</b><button id="reset-draft" disabled>重置</button></div>
         <div class="pair"><button id="preview" disabled>预检配比</button><button id="rollout-apply" class="primary" disabled>应用配比</button></div>
         <p id="preview-result" role="status"></p>
         <p id="rollout-result" role="status"></p>
@@ -174,12 +186,16 @@
         <h1 id="addresses">—</h1>
         <div class="measure">
           <div class="row"><h3>最近一小时 · 单地址应答占比</h3><small id="count"></small></div>
-          <meter id="split" min="0" max="100" aria-label="47 单地址应答占比" hidden></meter>
-          <div class="row legend"><span class="a" id="a">47 · —</span><span class="b" id="b">115 · —</span></div>
+          <div class="shares" id="split" hidden>
+            <svg viewBox="0 0 100 1" preserveAspectRatio="none" aria-hidden="true">
+              <rect class="a" height="1"/><rect class="b" height="1"/><rect class="c" height="1"/>
+            </svg>
+          </div>
+          <div class="row legend"><span class="a" id="a">47 · —</span><span class="b" id="b">115 · —</span><span class="c" id="c">120 · —</span></div>
         </div>
         <hr>
         <p id="missing"></p>
-        <p>DNS 应答比例不代表业务请求量。47 仅有全站 443 连接数，无法据此计算两台机器的 Token 请求占比。</p>
+        <p>DNS 应答比例不代表业务请求量。47 的全站 443 连接数不能用于计算三个入口的 Token 请求占比。</p>
       </section>
       <section>
         <div class="row"><h2>权威 DNS</h2><small>耗时仅指 DNS 查询</small></div>

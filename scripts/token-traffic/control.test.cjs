@@ -44,50 +44,56 @@ test("WRQ writes are pinned to their own socket; an outage never redirects them 
     assert.equal(result.status, 503);
 });
 
-test("DNS writer is locked when absent and keeps 47 enabled across manual changes", async () => {
+const weights = (b, c) => ({ "47": 100 - b - c, "115": b, "120": c });
+const status = { code: 200, data: { enabled: true, nodes: ["47", "115", "120"] } };
+test("DNS writer requires three pinned nodes, complete prior state and a verified readback", async () => {
     const requestId = require("node:crypto").randomUUID();
     const call = (v, rpc) => check({ ...v, requestId }, rpc, "/traffic/rollout");
-    const launch = { expected: 0, secondaryPercent: 10 };
-    for (const bad of [{ ...launch, expected: 10 }, { ...launch, name: "another" },
-        ...[-1, 1.25, 100, "20", null].flatMap(n => [{...launch, secondaryPercent: n}, {...launch, expected: n}])]) {
+    const launch = { expected: weights(30, 10), target: weights(30, 20) };
+    for (const bad of [{ expected: 30, secondaryPercent: 20 }, { ...launch, expected: launch.target },
+        { ...launch, name: "another" }, { ...launch, target: { ...launch.target, "120": 0 } },
+        { ...launch, target: { ...launch.target, "121": 0 } }, { ...launch, expected: { "47": 70, "115": 30 } },
+        ...[-1, 1.25, 100, "20", null].flatMap(n => [{...launch, target: weights(n, 0)}, {...launch, expected: weights(0, n)}])]) {
         assert.equal((await call(bad, () => assert.fail())).status, 400);
     }
     assert.equal((await call(launch, () => { throw new Error("no writer"); })).status, 423);
-    for (const target of [launch, { expected: 10, secondaryPercent: 20 }, { expected: 20, secondaryPercent: 99 },
-        { expected: 99, secondaryPercent: 1 }, { expected: 1, secondaryPercent: 0 }]) {
-        const res = await call(target, (socket, path, body) => {
+    assert.equal((await call(launch, () => ({ code: 200, data: { enabled: true } }))).status, 423);
+    for (const target of [weights(30, 0), weights(0, 10), weights(0, 0), weights(50, 49), weights(15, 25)]) {
+        const payload = { ...launch, target };
+        const res = await call(payload, (socket, path, body) => {
             assert.equal(socket, "rollout");
-            if (path === "/status") return { code: 200, data: { enabled: true } };
+            if (path === "/status") return status;
             assert.equal(path, "/apply");
-            assert.deepEqual(body, { ...target, requestId });
-            return { code: 200, data: { ...target, primaryPercent: 100 - target.secondaryPercent, internal: "omit" } };
+            assert.deepEqual(body, { ...payload, requestId });
+            return { code: 200, data: { weights: target, internal: "omit" } };
         });
         assert.equal(res.status, 200);
-        assert.deepEqual(res.data, { primaryPercent: 100 - target.secondaryPercent, secondaryPercent: target.secondaryPercent });
+        assert.deepEqual(res.data, { weights: target });
     }
-    const write = reply => call(launch, (_, path) => path === "/status" ? { code: 200, data: { enabled: true } } : reply);
+    const write = reply => call(launch, (_, path) => path === "/status" ? status : reply);
     assert.equal((await write({ code: 409 })).status, 409);
-    assert.equal((await write({ code: 200, data: { primaryPercent: 80, secondaryPercent: 20 } })).status, 503);
+    assert.equal((await write({ code: 200, data: { weights: weights(30, 5) } })).status, 503);
+    assert.deepEqual((await write({ code: 502, data: { error: "primary_restored" } })).data, { reason: "primary_restored" });
+    assert.deepEqual((await write({ code: 503, data: { error: "private" } })).data, { reason: "unavailable" });
 });
 
 test("concurrent previews are isolated, locked and only return approved fields", async () => {
     const inspect = async (path, data) => {
         assert.equal(path, "/preview");
-        return { code: 200, data: { ...data, locked: true, reason: "acceptance_required",
-            primaryPercent: 100 - data.secondaryPercent, internal: "fixture" } };
+        return { code: 200, data: { ...data, locked: true, reason: "acceptance_required", internal: "fixture" } };
     };
-    await Promise.all([0, 5, 25, 100].map(async secondaryPercent => {
-        const res = await check({ secondaryPercent, expected: 0 }, inspect);
+    await Promise.all([0, 5, 25, 69].map(async n => {
+        const payload = { target: weights(30, n), expected: weights(30, 10) };
+        const res = await check(payload, inspect);
         assert.equal(res.status, 200);
-        assert.deepEqual(res.data, { locked: true, reason: "acceptance_required",
-            primaryPercent: 100 - secondaryPercent, secondaryPercent, expected: 0 });
+        assert.deepEqual(res.data, { locked: true, reason: "acceptance_required", ...payload });
     }));
 });
 
 test("no downstream calls for apply, stale requests, malformed input or arbitrary targets", async () => {
     let calls = 0;
     const conflict = () => { calls++; return { code: 409 }; };
-    const good = { secondaryPercent: 5, expected: 0 };
+    const good = { target: weights(20, 20), expected: weights(30, 10) };
     for (const data of [{}, { ...good, domain: "other" }, { ...good, expected: "0" },
         ...[-1, 2.5, 101, null, "10"].map(secondaryPercent => ({ ...good, secondaryPercent }))]) {
         assert.equal((await check(data, conflict)).status, 400);

@@ -7,35 +7,64 @@ let expected = null;
 let previewing = false;
 let publishing = false, unlocked = false, lastWrite = null, confirmation = null;
 let writableConfig = false, viewerOnly = false, lastObservation = 0;
-const slider = byId("slider");
+const nodes = ["47", "115", "120"];
+const addressesByNode = { "47": "47.110.67.161", "115": "115.29.224.174", "120": "120.55.74.105" };
+const sliders = { "115": byId("slider"), "120": byId("wrq-slider") };
 const dialog = byId("confirm-rollout");
-const presets = document.querySelectorAll("[data-percent]");
-const ratio = p => `47 · ${100 - p}% / 115 · ${p}%`;
-const currentPercent = () => lastWrite?.percent ?? expected;
+const ratio = weights => nodes.map(id => `${id} · ${weights[id]}%`).join(" / ");
+const currentWeights = () => lastWrite?.weights ?? expected;
+const same = (a, b) => a === b || !!a && !!b && nodes.every(id => a[id] === b[id]);
+const all47 = { "47": 100, "115": 0, "120": 0 };
+
+function targetWeights() {
+    const secondary = sliders["115"].valueAsNumber, wrq = sliders["120"].valueAsNumber;
+    return { "47": 100 - secondary - wrq, "115": secondary, "120": wrq };
+}
+
+function showShares(id, values) {
+    const bar = byId(id);
+    bar.hidden = !values;
+    if (!values) return;
+    let start = 0;
+    bar.querySelectorAll("rect").forEach((r, i) => {
+        r.setAttribute("x", String(start));
+        r.setAttribute("width", String(values[i]));
+        start += values[i];
+    });
+}
+
+function resetDraft() {
+    const current = currentWeights();
+    for (const [id, slider] of Object.entries(sliders)) {
+        slider.max = "99";
+        slider.value = String(current?.[id] ?? 0);
+    }
+    draft();
+}
 
 function rolloutControls() {
-    const current = currentPercent();
-    const target = slider.valueAsNumber;
+    const current = currentWeights();
+    const target = targetWeights();
     const ready = unlocked && writableConfig && current !== null;
     const busy = publishing || previewing;
     const button = byId("rollout-apply");
     byId("control-state").textContent = publishing ? "发布中" : ready ? "可手动发布" : viewerOnly ? "仅查看" : "发布已锁定";
     byId("control-state").classList.toggle("locked", !ready);
-    slider.disabled = busy || current === null;
-    for (const b of presets) {
-        b.disabled = slider.disabled;
-        b.setAttribute("aria-pressed", String(target === Number(b.dataset.percent)));
+    for (const [id, slider] of Object.entries(sliders)) {
+        slider.disabled = busy || !writableConfig || !current || !!lastWrite;
+        byId("pause-" + id).disabled = slider.disabled || target[id] === 0;
     }
-    byId("preview").disabled = busy || expected === null || !!lastWrite;
-    byId("primary-only").disabled = !ready || busy || current === 0;
-    button.disabled = !ready || busy || current === target || !!lastWrite;
+    byId("reset-draft").disabled = busy || !current || same(current, target);
+    byId("preview").disabled = busy || !expected || !writableConfig || !!lastWrite;
+    byId("primary-only").disabled = !ready || busy || same(current, all47);
+    button.disabled = !ready || busy || same(current, target) || !!lastWrite;
     button.textContent = publishing ? "正在回读…" : "应用配比";
     byId("rollout-status").textContent = viewerOnly ? "仅指定的 Kuma 管理员可以修改生产解析。" :
         !unlocked ? "专用 DNS 发布服务未启用或暂不可用。预检不会写入云端。" :
-        !ready ? "需要新鲜的双入口加权配置，TTL 600 秒。请刷新核对。" :
+        !ready ? "需要三条已核验的加权记录，启用权重合计 100，TTL 600 秒。" :
         lastWrite ? "云端已确认，等待采集快照更新。此时仍可回退至 47。" :
-        "115 可选 0%–99%。回退会暂停 115 解析，已缓存地址和长连接仍可继续访问。";
-    if (confirmation && (!ready || confirmation.expected !== current)) {
+        "全部回退将暂停 115 和 120 的解析。已有 DNS 缓存和长连接仍会继续访问。";
+    if (confirmation && (!ready || !same(confirmation.expected, current))) {
         confirmation = null;
         dialog.close();
         byId("rollout-result").textContent = "当前配置或发布权限已变化，请重新确认。";
@@ -43,25 +72,25 @@ function rolloutControls() {
 }
 
 function ask(target) {
-    const from = currentPercent();
-    if (!unlocked || !writableConfig || publishing || previewing || from === null || from === target) return;
-    confirmation = { expected: from, secondaryPercent: target, requestId: crypto.randomUUID() };
+    const from = currentWeights();
+    if (!unlocked || !writableConfig || publishing || previewing || !from || same(from, target) || target["47"] < 1) return;
+    confirmation = { expected: from, target, requestId: crypto.randomUUID() };
     byId("confirm-from").textContent = "当前：" + ratio(from);
     byId("confirm-to").textContent = "目标：" + ratio(target);
-    byId("confirm-note").textContent = target === 0 ?
-        "确认 47 可用后暂停 115 的解析记录，115 继续服务已有连接。" :
+    byId("confirm-note").textContent = same(target, all47) ?
+        "确认 47 可用后暂停 115 和 120 的解析记录。两台网关继续服务已有连接。" :
         "生效后权威 DNS 将按新比例应答。递归缓存与现有连接会延迟实际流量变化。";
-    byId("rollout-confirm").textContent = target === 0 ? "确认回退" : "确认应用";
+    byId("rollout-confirm").textContent = same(target, all47) ? "确认回退" : "确认应用";
     dialog.showModal();
 }
-byId("rollout-apply").onclick = () => ask(slider.valueAsNumber);
-byId("primary-only").onclick = () => ask(0);
+byId("rollout-apply").onclick = () => ask(targetWeights());
+byId("primary-only").onclick = () => ask(all47);
 byId("rollout-cancel").onclick = () => { confirmation = null; dialog.close(); };
 dialog.oncancel = () => { confirmation = null; };
 byId("rollout-confirm").onclick = async () => {
-    if (!confirmation || !unlocked || !writableConfig || publishing || confirmation.expected !== currentPercent()) return;
+    if (!confirmation || !unlocked || !writableConfig || publishing || !same(confirmation.expected, currentWeights())) return;
     const payload = confirmation;
-    const target = payload.secondaryPercent;
+    const target = payload.target;
     confirmation = null;
     dialog.close();
     publishing = true;
@@ -75,8 +104,10 @@ byId("rollout-confirm").onclick = async () => {
             headers: { "Content-Type": "application/json", "X-Traffic-Control": "1" },
             body: JSON.stringify(payload) });
         if (res.status === 401) { location.replace("/dashboard?traffic=dns"); return; }
+        const data = await res.json();
         if (res.status === 409) {
-            result.textContent = "配置冲突或重复提交，请刷新并核对云端配比。";
+            result.textContent = data.reason === "health_check_failed" ?
+                "入口健康检查未通过，未执行调权。" : "配置冲突或重复提交，请刷新并核对云端配比。";
             return;
         }
         if (res.status === 423 || res.status === 403) {
@@ -84,10 +115,15 @@ byId("rollout-confirm").onclick = async () => {
             result.textContent = "当前无法发布，请检查管理员权限和发布服务。";
             return;
         }
-        if (!res.ok || (await res.json()).secondaryPercent !== target) throw new Error();
-        lastWrite = { after: lastObservation, percent: target };
-        slider.value = String(target);
-        draft();
+        if (res.status === 502 && data.reason === "primary_restored") {
+            lastWrite = { after: lastObservation, weights: all47 };
+            resetDraft();
+            result.textContent = "发布失败，已核实恢复至仅 47。请检查入口和 DNS。";
+            return;
+        }
+        if (!res.ok || !same(data.weights, target)) throw new Error();
+        lastWrite = { after: lastObservation, weights: target };
+        resetDraft();
         result.textContent = `云端已回读 ${ratio(target)}。DNS 缓存稍后更新。`;
     } catch {
         result.textContent = "未确认发布结果。请核对最新云端配置，勿重复提交。";
@@ -99,14 +135,20 @@ byId("rollout-confirm").onclick = async () => {
 };
 
 function draft() {
-    byId("draft").textContent = ratio(slider.valueAsNumber);
+    const target = targetWeights();
+    sliders["115"].max = String(99 - target["120"]);
+    sliders["120"].max = String(99 - target["115"]);
+    for (const id of Object.keys(sliders)) {
+        byId("draft-" + id).textContent = currentWeights() ? `${target[id]}%` : "—";
+    }
+    byId("draft").textContent = currentWeights() ? ratio(target) : "等待有效配置";
     byId("preview-result").textContent = "";
     rolloutControls();
 }
 
 async function preview() {
     if (previewing || expected === null) return;
-    const payload = { expected, secondaryPercent: byId("slider").valueAsNumber };
+    const payload = { expected, target: targetWeights() };
     previewing = true;
     rolloutControls();
     const result = byId("preview-result");
@@ -127,11 +169,11 @@ async function preview() {
         }
         const data = await response.json();
         if (!response.ok || data.locked !== true) throw new Error("unavailable");
-        if (payload.expected !== expected || byId("slider").valueAsNumber !== data.secondaryPercent) {
+        if (!same(payload.expected, expected) || !same(data.expected, expected) || !same(targetWeights(), data.target)) {
             result.textContent = "目标或快照已变化，请重新校验。";
             return;
         }
-        result.textContent = `配比已校验：47 占 ${data.primaryPercent}%，115 占 ${data.secondaryPercent}%。仅预览，未生效。`;
+        result.textContent = `配比已校验：${ratio(data.target)}。仅预览，未生效。`;
     } catch {
         result.textContent = "预检不可用，未更改解析。";
     } finally {
@@ -149,45 +191,46 @@ function showConfiguration(config, latest) {
     const primary = config?.status === "primary";
     const canary = config?.status === "canary";
     const known = primary || canary || config?.status === "changed";
-    const next = primary || canary ? config.secondaryPercent : null;
+    const next = primary || canary ? config.weights ?? null : null;
     writableConfig = next !== null && config.weighted === true && config.ttl === 600;
     if (known) lastObservation = config.observedAt;
     if (lastWrite && known && config.observedAt > lastWrite.after) {
-        if (next !== lastWrite.percent) byId("rollout-result").textContent = "采集结果与上次发布不同，请核对当前配比。";
+        if (!same(next, lastWrite.weights)) byId("rollout-result").textContent = "采集结果与上次发布不同，请核对当前配比。";
         lastWrite = null;
     }
-    if (expected !== next) {
+    if (!same(expected, next)) {
         expected = next;
-        if (next !== null) slider.value = String(currentPercent());
-        draft();
+        resetDraft();
     }
     rolloutControls();
-    const allowed = canary ? ["47.110.67.161", "115.29.224.174"] : ["47.110.67.161"];
+    const shares = known ? [config.primaryPercent, config.secondaryPercent, config.wrqPercent ?? 0] : null;
+    const allowed = nodes.filter((_, i) => shares?.[i] > 0).map(id => addressesByNode[id]);
     const confirmed = latest?.results.length === 2 && latest.results.every(r =>
         r.answers.length === 1 && allowed.includes(r.answers[0].address) &&
         (config?.ttl == null || config.ttl === r.answers[0].ttl));
-    byId("rollout-stage").textContent = canary ? "115 · 已参与解析" : primary ? "115 · 未参与解析" : "115 · 待核对";
-    byId("provider").textContent = primary ? "仅 47" : canary ? `加权 ${config.primaryPercent} : ${next}` : known ? "需复核" :
+    byId("rollout-stage").textContent = "压缩入口 · 定向 HTTPS 验收";
+    byId("provider").textContent = primary ? "仅 47" : canary && next ? `加权 ${shares.join(" : ")}` : known ? "需复核" :
         config?.status === "stale" ? "采集超时" : "尚未确认";
     byId("provider").classList.toggle("warn", !primary && !canary);
     byId("primary").textContent = `47 · ${known ? config.primaryPercent + "%" : "—"}`;
     byId("secondary").textContent = `115 · ${known ? config.secondaryPercent + "%" : "—"}`;
-    byId("allocation").hidden = !known;
-    if (known) byId("allocation").value = config.primaryPercent;
+    byId("wrq").textContent = `120 · ${known && config.wrqPercent != null ? config.wrqPercent + "%" : "—"}`;
+    showShares("allocation", shares);
     byId("verified").textContent = known ? `AliDNS 读取于 ${time(config.observedAt)}` : "";
     byId("policy").textContent = known ?
         `权重解析${config.weighted === null ? "状态未知" : config.weighted ? "已启用" : "未启用"} · TTL ${config.ttl ?? "—"} 秒` :
         "当前没有可信的配置快照，不能用 DNS 采样比例代替云端配置。";
     byId("consistency").textContent = !known || !latest ? "未知" : primary && confirmed ? "两台均确认 47" :
         canary && confirmed ? "应答地址和 TTL 符合预期" : "需复核";
-    byId("drift").textContent = known && !primary && !canary ? "当前记录不满足主入口保留、整数权重和 TTL 600 的条件。" :
+    byId("drift").textContent = known && !next ? "当前记录不满足三入口调权要求，请核对启停状态、权重和 TTL。" :
         known && latest && !confirmed ? "请复核权威 DNS 的应答地址和 TTL。" : "";
 }
 
-function render({ history, config, validatedAt }) {
-    byId("last-validation").textContent = validatedAt ?
-        `最近一次定向 HTTPS 校验通过：${new Date(validatedAt).toLocaleString("zh-CN", { hour12: false })}。` :
-        "尚无定向 HTTPS 验收结果。";
+function render({ history, config, validatedAt, wrqValidatedAt }) {
+    for (const [key, id, at] of [["last-validation", "115", validatedAt], ["wrq-validation", "120", wrqValidatedAt]]) {
+        byId(key).textContent = `${id} · ` + (at ?
+            `通过于 ${new Date(at).toLocaleString("zh-CN", { hour12: false })}` : "尚无验收结果");
+    }
     const latest = history.at(-1);
     showConfiguration(config, latest && Date.now() - latest.at <= 150000 ? latest : null);
     if (!latest || Date.now() - latest.at > 150000) throw new Error("no recent samples");
@@ -199,13 +242,12 @@ function render({ history, config, validatedAt }) {
     byId("addresses").textContent = [...addresses].join("、") || "—";
     const samples = history.flatMap(r => r.results);
     const count = ip => samples.filter(r => r.answers.length === 1 && r.answers[0].address === ip).length;
-    const a = count("47.110.67.161"), b = count("115.29.224.174"), valid = a + b;
+    const counts = nodes.map(id => count(addressesByNode[id]));
+    const valid = counts.reduce((sum, n) => sum + n, 0);
     const label = (id, n) => `${id} · ${valid ? (100 * n / valid).toFixed(1) + "%" : "—"} (${n})`;
-    byId("a").textContent = label("47", a);
-    byId("b").textContent = label("115", b);
+    ["a", "b", "c"].forEach((key, i) => { byId(key).textContent = label(nodes[i], counts[i]); });
     byId("count").textContent = `${valid} 个有效样本`;
-    byId("split").hidden = !valid;
-    if (valid) byId("split").value = 100 * a / valid;
+    showShares("split", valid ? counts.map(n => 100 * n / valid) : null);
     byId("missing").textContent = `未计入：${samples.length - valid} 次超时、多地址或其他地址应答。`;
     byId("answers").replaceChildren(...latest.results.map(r => {
         const row = document.createElement("div");
@@ -284,8 +326,12 @@ byId("refresh").onclick = () => {
     scheduleRefresh();
     refresh();
 };
-slider.oninput = draft;
-for (const b of presets) b.onclick = () => { slider.value = b.dataset.percent; draft(); };
+for (const [id, slider] of Object.entries(sliders)) {
+    slider.oninput = draft;
+    byId("pause-" + id).onclick = () => { slider.value = "0"; draft(); };
+}
+byId("reset-draft").onclick = resetDraft;
 byId("preview").onclick = preview;
+resetDraft();
 refresh();
 scheduleRefresh();

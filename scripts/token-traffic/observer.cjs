@@ -80,8 +80,8 @@ function handler(files, authorize = guard()) {
             const history = await incidents(req.trafficAdmin, route === "/traffic/wrq-incidents.json");
             res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(history));
         } else if (route === "/traffic/dns.json") {
-            const [config, validatedAt] = await Promise.all([configuration(), lastValidation()]);
-            res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ hostname, history, config, validatedAt }));
+            const [config, validatedAt, wrqValidatedAt] = await Promise.all([configuration(), lastValidation(), lastValidation(true)]);
+            res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ hostname, history, config, validatedAt, wrqValidatedAt }));
         } else if (files.has(route)) {
             const { type, body } = files.get(route);
             res.writeHead(200, { "Content-Type": type + "; charset=utf-8" }).end(body);

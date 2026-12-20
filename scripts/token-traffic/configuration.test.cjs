@@ -8,6 +8,24 @@ const single = {
     weighted: false, ttl: 600, primaryPercent: 100, secondaryPercent: 0, error: null,
 };
 
+test("three-entry config uses all percentages and refuses drift, lost or additional nodes", () => {
+    const weights = { "47": 60, "115": 30, "120": 10 };
+    const three = { ...single, primaryOnly: false, weighted: true, secondaryEnabled: true, wrqEnabled: true,
+        primaryPercent: 60, secondaryPercent: 30, wrqPercent: 10, weights, recordId: "private" };
+    const ok = project(three, now);
+    assert.deepEqual(ok.weights, weights);
+    assert.equal(ok.status, "canary");
+    assert.equal(ok.recordId, undefined);
+    for (const diff of [{ ttl: 100 }, { wrqEnabled: false }, { weighted: false },
+        { weights: { ...weights, "120": 5 } }, { weights: { ...weights, other: 0 } }, { weights: undefined }]) {
+        assert.equal(project({ ...three, ...diff }, now).weights, null);
+    }
+    assert.equal(project({ ...three, wrqPercent: 9 }, now).status, "unknown");
+    const paused = project({ ...three, primaryPercent: 90, secondaryPercent: 0, secondaryEnabled: false,
+        weights: { "47": 90, "115": 0, "120": 10 } }, now);
+    assert.equal(paused.weights["120"], 10);
+});
+
 test("display the provider configuration independently of DNS sampling; exclude private fields", () => {
     assert.deepEqual(project({ ...single, recordId: "fixture" }, now), {
         status: "primary", observedAt: now, primaryPercent: 100, secondaryPercent: 0,
