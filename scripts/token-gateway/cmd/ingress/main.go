@@ -89,6 +89,10 @@ func clearHTTP() http.Handler {
 		Transport: &http.Transport{DisableCompression: true, ResponseHeaderTimeout: 8 * time.Second},
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodConnect || r.URL.IsAbs() || !strings.HasPrefix(r.URL.RequestURI(), "/") {
+			http.Error(w, "invalid request", http.StatusBadRequest)
+			return
+		}
 		switch strings.ToLower(strings.TrimSuffix(r.Host, ":80")) {
 		case production:
 			w.Header().Set("Location", "https://"+production+r.URL.RequestURI())
@@ -119,23 +123,49 @@ func (l sourceListener) Accept() (net.Conn, error) {
 	}
 }
 
+// Direct testing requires an explicit mode and the systemd readiness socket.
+// The separate firewall guard must exist before either listener is bound.
+func ready(socket string) error {
+	c, err := net.DialUnix("unixgram", nil, &net.UnixAddr{Name: socket, Net: "unixgram"})
+	if err != nil {
+		return err
+	}
+	defer c.Close()
+	_, err = c.Write([]byte("READY=1"))
+	return err
+}
+
 func main() {
 	source := flag.String("allow-file", "", "one candidate verification IPv4")
+	direct := flag.Bool("direct-test", false, "accept direct host overrides via the guarded listeners")
 	flag.Parse()
-	b, err := os.ReadFile(*source)
-	allowed, parseErr := netip.ParseAddr(strings.TrimSpace(string(b)))
-	if err != nil || parseErr != nil || !allowed.Is4() || !allowed.IsGlobalUnicast() {
-		log.Fatal("verification source is not configured")
+	var allowed netip.Addr
+	httpsPort, httpPort := "19846", "19847"
+	if *direct {
+		if *source != "" || os.Getenv("NOTIFY_SOCKET") == "" {
+			log.Fatal("direct testing needs its own service unit")
+		}
+		httpsPort, httpPort = "19848", "19849"
+	} else {
+		b, err := os.ReadFile(*source)
+		addr, parseErr := netip.ParseAddr(strings.TrimSpace(string(b)))
+		if err != nil || parseErr != nil || !addr.Is4() || !addr.IsGlobalUnicast() {
+			log.Fatal("verification source is not configured")
+		}
+		allowed = addr
 	}
 	bind := func(port string) net.Listener {
 		l, err := net.Listen("tcp4", "0.0.0.0:"+port)
 		if err != nil {
 			log.Fatal("candidate listener unavailable")
 		}
+		if *direct {
+			return l
+		}
 		return sourceListener{l, allowed}
 	}
-	https := bind("19846")
-	httpIn := bind("19847")
+	https := bind(httpsPort)
+	httpIn := bind(httpPort)
 	web := &http.Server{Handler: clearHTTP(), ReadHeaderTimeout: 7 * time.Second,
 		ReadTimeout: 20 * time.Second, WriteTimeout: 20 * time.Second, IdleTimeout: 30 * time.Second,
 		ErrorLog: log.New(io.Discard, "", 0)}
@@ -144,6 +174,11 @@ func main() {
 			log.Fatal("candidate HTTP listener stopped")
 		}
 	}()
+	if *direct {
+		if err := ready(os.Getenv("NOTIFY_SOCKET")); err != nil {
+			log.Fatal("could not confirm listener readiness")
+		}
+	}
 	slots := make(chan struct{}, 100)
 	for {
 		c, err := https.Accept()

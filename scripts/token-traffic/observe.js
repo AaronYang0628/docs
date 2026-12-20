@@ -83,7 +83,7 @@ function showConfiguration(config, latest) {
 
 function render({ history, config, validatedAt }) {
     byId("last-validation").textContent = validatedAt ?
-        `最近一次限定来源 HTTPS 校验通过：${new Date(validatedAt).toLocaleString("zh-CN", { hour12: false })}。` :
+        `最近一次定向 HTTPS 校验通过：${new Date(validatedAt).toLocaleString("zh-CN", { hour12: false })}。` :
         "尚无定向 HTTPS 验收结果。";
     const latest = history.at(-1);
     showConfiguration(config, latest && Date.now() - latest.at <= 150000 ? latest : null);

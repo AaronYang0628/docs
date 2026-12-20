@@ -35,12 +35,12 @@ async function configuration() {
     }
 }
 
-// A dated, source-restricted probe result is not a live health signal and
+// A dated, directed probe result is not a live health signal and
 // can never be used to release the acceptance lock.
 async function lastValidation() {
     try {
         const receipt = JSON.parse(await readFile("/run/uptime-traffic/validation.json", "utf8"));
-        if (receipt.scope === "restricted-https" && receipt.result === "passed" &&
+        if (["restricted-https", "direct-https"].includes(receipt.scope) && receipt.result === "passed" &&
             Number.isSafeInteger(receipt.checkedAt) && receipt.checkedAt > 0 && receipt.checkedAt <= Date.now()) {
             return receipt.checkedAt;
         }

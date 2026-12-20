@@ -7,6 +7,7 @@ import (
 	"io"
 	"net"
 	"net/http/httptest"
+	"path/filepath"
 	"testing"
 	"time"
 )
@@ -58,5 +59,23 @@ func TestHTTPRedirect(t *testing.T) {
 		if rec.Code != tc.code || (tc.code == 308 && rec.Header().Get("Location") != "https://"+production+"/x%2By?q=x%2By") {
 			t.Fatal("redirect destination or status")
 		}
+	}
+}
+
+func TestDirectReadinessSignal(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "notify.sock")
+	conn, err := net.ListenUnixgram("unixgram", &net.UnixAddr{Name: path, Net: "unixgram"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	if err := ready(path); err != nil {
+		t.Fatal(err)
+	}
+	conn.SetReadDeadline(time.Now().Add(time.Second))
+	var b [32]byte
+	n, err := conn.Read(b[:])
+	if err != nil || string(b[:n]) != "READY=1" {
+		t.Fatalf("unexpected readiness notification: %v", err)
 	}
 }

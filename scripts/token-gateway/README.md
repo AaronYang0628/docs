@@ -34,9 +34,48 @@ byte counters include only completed encoded uploads and exclude protocol
 overhead. They do not represent provider token usage, total interface traffic
 or the request share of other gateways.
 
-`cmd/ingress` is the source-limited validation listener. It forwards intact
-TLS handshakes for the two exact hostnames to distinct loopback services and
-rejects all other names. Cleartext requests for the production Host receive
-an HTTPS redirect. It accepts one configured source IP, not general user
-traffic. Keep the current primary as the sole DNS destination until a separate
-production release has been accepted and explicitly authorized.
+`cmd/ingress` has two mutually exclusive modes. `-allow-file` restricts
+validation to one IPv4 address. The active `-direct-test` service accepts
+explicit host overrides from any IPv4 source on the existing HTTP/HTTPS
+ports, with no two-hour timeout. Its separate nftables table blocks direct
+access to the internal listeners. A systemd readiness notification enables
+the redirect only after both listeners are bound. The two exact SNI names
+go to distinct loopback services, unknown names are rejected, and HTTP for
+the production Host redirects to HTTPS. Public DNS still advertises 47 only.
+
+## Single-client validation (no DNS change)
+
+Run from the docs repository root in an interactive terminal. The client makes
+a direct TCP connection to the selected IP and uses `token.72602.space` for
+Host, SNI and strict TLS. On `72602-minipc` it also checks the installed 115
+leaf against the dedicated local public certificate. It never follows
+redirects, falls back to another IP or retries inference.
+
+```bash
+python3 -IB scripts/token-gateway/probe.py --entry 115
+python3 -IB scripts/token-gateway/probe.py --entry 115 --call --pad
+```
+
+The first command checks health only. The second prompts for a Sub2API user
+key, lists models, and asks for confirmation before one billable streaming
+request. Select a Chat Completions model or add `--protocol responses` for
+Responses. `--model ID` skips discovery. `--pad` adds insignificant JSON
+whitespace to cross the compression threshold without enlarging the user
+prompt. It is not a representative compression or latency benchmark. Omit
+it for a small normal request. To select the normal production entry for a
+separate call use `--entry 47`. No system hosts file changes are involved.
+
+### Windows CMD and DSH
+
+For a no-cost HTTPS check in an interactive CMD window:
+
+```bat
+curl.exe -q -4 --noproxy "*" --resolve token.72602.space:443:115.29.224.174 -sS -o NUL -w "IP=%{remote_ip} HTTP=%{http_code}\n" https://token.72602.space/health
+```
+
+For system-resolver clients, edit `%SystemRoot%\System32\drivers\etc\hosts`
+as administrator, adding just `115.29.224.174 token.72602.space`. Flush
+with `ipconfig /flushdns`, reconnect the client, and repeat the check without
+`--resolve` to see the remote IP. Keep the normal domain, production user
+key and model. Bypass proxies or remote DNS for this name. Remove the
+override, flush DNS and reconnect to restore ordinary resolution.
