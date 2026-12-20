@@ -4,7 +4,9 @@
 
 `/traffic/lab/` 与离线演练版共用代码。登录后的 Kuma 导航栏通过 `nav.js` 添加「Token 分流」链接。
 
-## 多节点版本（离线验收，尚未切换生产）
+## 多节点管理面
+
+2026-12-21 已上线节点注册表、监控、并发管理、手动 DNS 预检和发布。生产配比以当前回读为准。跨机 L7 请求级分流单独验收；页面的容量试算及下方偏流演练不代表 L7 已接管请求。
 
 私有仓库 `services/token-secondary/control/fleet.json` 是节点清单。主机只读采集器生成 `nodes.json` 和 `status.json`，前者只含清单版本、稳定 ID、地址、服务模式、标称与规划带宽、DNS 登记状态。无记录 ID 的待接入节点只展示监控，不参与配比。清单变更后，旧草稿、确认框和节点写入口失效。47 为共享恢复入口，当前是常规透传，10 Mbps 只作应急标称值，规划按 3 Mbps 计算。
 
@@ -50,7 +52,7 @@ CHROMIUM="$(command -v chromium)" node --test scripts/token-traffic/*.test.cjs
 
 ## 部署
 
-多节点版本需要先配套升级主机清单、快照、预检、发布服务，详见私有仓库 `services/token-fleet/README.md`。等 1:4:5 测试结束后再切换。清单缺失、版本不符或加载旧版发布服务时无法发布。发布页面本身不修改权重。
+多节点版本需要先配套升级主机清单、快照、预检、发布服务，详见私有仓库 `services/token-fleet/README.md`。清单缺失、版本不符或加载旧版发布服务时无法发布。发布页面本身不修改权重。
 
 在 `72602-minipc` 仓库根目录先执行 `kubectl -n monitor apply -k scripts/token-traffic/` 生成 `uptime-traffic` ConfigMap，再按 `content/Installation/Monitor/UptimeKuma/_index.md` 应用工作负载。静态文件更新后重启 `deployment/uptime-traffic` 以刷新内存资源。仅更新面板不操作 Kuma PVC。
 
