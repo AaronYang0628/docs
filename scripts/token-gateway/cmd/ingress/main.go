@@ -1,4 +1,4 @@
-// Candidate-only SNI demultiplexer. No certificates or decryption here.
+// Token entry SNI router. No certificates or decryption here.
 // Both destinations are fixed loopback listeners; unmatched names are closed.
 package main
 
@@ -34,7 +34,7 @@ type peekConn struct {
 func (p peekConn) Read(b []byte) (int, error)  { return p.reader.Read(b) }
 func (p peekConn) Write(b []byte) (int, error) { return len(b), nil }
 
-func inspect(conn net.Conn) (string, []byte) {
+func inspect(conn net.Conn, dedicated bool) (string, []byte) {
 	var prefix bytes.Buffer
 	var target string
 	stream := io.TeeReader(io.LimitReader(conn, maxHello), &prefix)
@@ -45,7 +45,9 @@ func inspect(conn net.Conn) (string, []byte) {
 			case production:
 				target = "127.0.0.1:19843"
 			case experiment:
-				target = "127.0.0.1:443"
+				if !dedicated {
+					target = "127.0.0.1:443"
+				}
 			}
 			return nil, errors.New("inspection complete")
 		},
@@ -54,10 +56,10 @@ func inspect(conn net.Conn) (string, []byte) {
 	return target, prefix.Bytes()
 }
 
-func forward(client net.Conn) {
+func forward(client net.Conn, dedicated bool) {
 	defer client.Close()
 	_ = client.SetDeadline(time.Now().Add(7 * time.Second))
-	target, prefix := inspect(client)
+	target, prefix := inspect(client, dedicated)
 	if target == "" {
 		return
 	}
@@ -79,7 +81,7 @@ func forward(client net.Conn) {
 	_, _ = io.Copy(client, up)
 }
 
-func clearHTTP() http.Handler {
+func clearHTTP(dedicated bool) http.Handler {
 	test := &httputil.ReverseProxy{
 		Rewrite: func(p *httputil.ProxyRequest) {
 			p.Out.Host = experiment
@@ -98,7 +100,11 @@ func clearHTTP() http.Handler {
 			w.Header().Set("Location", "https://"+production+r.URL.RequestURI())
 			w.WriteHeader(http.StatusPermanentRedirect)
 		case experiment:
-			test.ServeHTTP(w, r)
+			if dedicated {
+				http.Error(w, "unknown host", http.StatusMisdirectedRequest)
+			} else {
+				test.ServeHTTP(w, r)
+			}
 		default:
 			http.Error(w, "unknown host", http.StatusMisdirectedRequest)
 		}
@@ -138,10 +144,16 @@ func ready(socket string) error {
 func main() {
 	source := flag.String("allow-file", "", "one candidate verification IPv4")
 	direct := flag.Bool("direct-test", false, "accept direct host overrides via the guarded listeners")
+	dedicated := flag.Bool("dedicated", false, "serve only the token domain on a dedicated IPv4 host")
 	flag.Parse()
 	var allowed netip.Addr
 	httpsPort, httpPort := "19846", "19847"
-	if *direct {
+	if *dedicated {
+		if *source != "" || *direct || os.Getenv("NOTIFY_SOCKET") == "" {
+			log.Fatal("dedicated entry requires an independent service unit")
+		}
+		httpsPort, httpPort = "443", "80"
+	} else if *direct {
 		if *source != "" || os.Getenv("NOTIFY_SOCKET") == "" {
 			log.Fatal("direct testing needs its own service unit")
 		}
@@ -159,14 +171,14 @@ func main() {
 		if err != nil {
 			log.Fatal("candidate listener unavailable")
 		}
-		if *direct {
+		if *direct || *dedicated {
 			return l
 		}
 		return sourceListener{l, allowed}
 	}
 	https := bind(httpsPort)
 	httpIn := bind(httpPort)
-	web := &http.Server{Handler: clearHTTP(), ReadHeaderTimeout: 7 * time.Second,
+	web := &http.Server{Handler: clearHTTP(*dedicated), ReadHeaderTimeout: 7 * time.Second,
 		ReadTimeout: 20 * time.Second, WriteTimeout: 20 * time.Second, IdleTimeout: 30 * time.Second,
 		ErrorLog: log.New(io.Discard, "", 0)}
 	go func() {
@@ -174,7 +186,7 @@ func main() {
 			log.Fatal("candidate HTTP listener stopped")
 		}
 	}()
-	if *direct {
+	if *direct || *dedicated {
 		if err := ready(os.Getenv("NOTIFY_SOCKET")); err != nil {
 			log.Fatal("could not confirm listener readiness")
 		}
@@ -189,7 +201,7 @@ func main() {
 		case slots <- struct{}{}:
 			go func() {
 				defer func() { <-slots }()
-				forward(c)
+				forward(c, *dedicated)
 			}()
 		default:
 			_ = c.Close()

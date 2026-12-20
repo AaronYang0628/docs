@@ -9,7 +9,8 @@
     const number = n => n === null ? "—" : n.toLocaleString("zh-CN");
     const rate = n => n === null ? "—" : `${n.toFixed(2)} Mbps`;
     // Provisioned outbound capacity, independent of observed eth0 peaks.
-    const outboundMbps = { "47": 10, "115": 3 };
+    const outboundMbps = { "47": 10, "115": 3, "120": 3 };
+    const colors = { "47": "a", "115": "b", "120": "c" };
     const clock = at => new Date(at).toLocaleTimeString("zh-CN", { hour12: false });
     const percent = n => n === null ? "—" : `${n.toFixed(1)}%`;
     const available = d => `${Math.round(mib(d.latest.available))} MiB`;
@@ -36,9 +37,12 @@
         ["busy", "入口并发拒绝 503"], ["busy", "回源并发拒绝 503"],
         ["upstream", "上游 HTTP 5xx"], ["decode", "回源解压校验失败"],
     ];
-    let incidentData = null, incidentLimit = 30;
+    const relays = {
+        "115": { prefix: "", setting: null, pending: null, writing: false, result: "" },
+        "120": { prefix: "wrq-", setting: null, pending: null, writing: false, result: "" },
+    };
+    let incidentLimit = 30;
     let busy = false;
-    let setting = null, writing = false, pending = null;
     const select = find("limit-select");
     for (let n = 8; n <= 24; n++) select.add(new Option(String(n), String(n)));
 
@@ -60,7 +64,7 @@
         chat: "Chat Completions", responses: "Responses", messages: "Messages",
         embeddings: "Embeddings", images: "Images", gemini: "Gemini",
     };
-    function showCandidate(detail, at, counts) {
+    function showCandidate(detail, at, counts, incidentData) {
         const [edge, origin, , , upstream] = counts;
         if (!edge && !origin && !upstream) return;
         if (!origin && !upstream) {
@@ -106,7 +110,9 @@
         const more = find("incident-more");
         const period = find("incident-period");
         const coverage = find("incident-coverage");
-        const data = incidentData;
+        const id = view === "120" ? "120" : "115";
+        find("incident-host").textContent = id;
+        const data = relays[id].incidents;
         list.replaceChildren();
         more.hidden = true;
         summary.className = "warn";
@@ -137,7 +143,7 @@
             if (messages.length) detail.append(make("strong", messages.join(" · "), "fault"));
             if (counts.includes(null)) detail.append(make("strong", "部分或全部计数缺失", "warn"));
             detail.append(make("small", `同期接收 ${number(requests)} · 压缩完成 ${number(encoded)}`));
-            showCandidate(detail, at, counts);
+            showCandidate(detail, at, counts, data);
             li.append(when, detail);
             list.append(li);
         }
@@ -145,18 +151,17 @@
         more.hidden = rows.length <= incidentLimit;
     }
 
-    async function readIncidents() {
+    async function readIncidents(relay) {
         try {
-            const r = await fetch("incidents.json", { cache: "no-store", credentials: "same-origin",
+            const r = await fetch(relay.prefix + "incidents.json", { cache: "no-store", credentials: "same-origin",
                 redirect: "error", signal: AbortSignal.timeout(6000) });
             if (r.status === 401) { location.replace("/dashboard?traffic=dns"); return; }
             if (!r.ok) throw new Error();
             const data = await r.json();
-            incidentData = ["ok", "stale"].includes(data.status) && Array.isArray(data.events) ? data : null;
+            relay.incidents = ["ok", "stale"].includes(data.status) && Array.isArray(data.events) ? data : null;
         } catch {
-            incidentData = null;
+            relay.incidents = null;
         }
-        showIncidents();
     }
     incidentFilter.onchange = () => { incidentLimit = 30; showIncidents(); };
     find("incident-more").onclick = () => { incidentLimit += 30; showIncidents(); };
@@ -216,7 +221,12 @@
     }
 
     function showLimit() {
-        const data = hosts["115"];
+        const node = relays[view];
+        if (!node) return;
+        const { setting, writing, pending } = node;
+        const data = hosts[view];
+        find("limit-title").textContent = `并发管理 · ${view} 与回源端`;
+        select.value = node.draft ?? "";
         const ready = data && setting?.synced && setting.limit === data.latest.limit &&
             setting.limit === data.totals.originLimit;
         find("limit-status").textContent = !setting ? "只读 · 管理权限或控制服务不可用" :
@@ -224,52 +234,58 @@
         select.disabled = writing || !ready;
         find("limit-apply").disabled = select.disabled || Number(select.value) === setting?.limit;
         if (pending && ready) {
-            find("limit-result").textContent = setting.limit === pending.limit && setting.revision === pending.revision ?
+            node.result = setting.limit === pending.limit && setting.revision === pending.revision ?
                 `已生效：${setting.limit} 并发。` : "配置已变化，请核对当前值。";
-            pending = null;
+            node.pending = null;
         }
+        find("limit-result").textContent = node.result;
     }
-    select.onchange = showLimit;
-    async function readLimit() {
-        if (writing) return;
-        const before = setting;
+    select.onchange = () => {
+        if (!relays[view]) return;
+        relays[view].draft = select.value;
+        showLimit();
+    };
+    async function readLimit(node) {
+        if (node.writing) return;
+        const before = node.setting;
         try {
-            const res = await fetch("limit", { cache: "no-store", credentials: "same-origin",
+            const res = await fetch(node.prefix + "limit", { cache: "no-store", credentials: "same-origin",
                 redirect: "error", signal: AbortSignal.timeout(4000) });
             if (!res.ok) throw new Error();
             const value = await res.json();
-            if (writing || setting !== before) return;
-            if (value.revision !== setting?.revision) select.value = String(value.limit);
-            setting = value;
+            if (node.writing || node.setting !== before) return;
+            if (value.revision !== before?.revision) node.draft = String(value.limit);
+            node.setting = value;
         } catch {
-            if (!writing && before === setting) setting = null;
+            if (!node.writing && before === node.setting) node.setting = null;
         }
     }
     find("limit-apply").onclick = async () => {
-        if (writing || find("limit-apply").disabled || !setting?.synced) return;
+        const id = view, node = relays[id];
+        if (!node || node.writing || find("limit-apply").disabled || !node.setting?.synced) return;
+        const { setting } = node;
         const limit = Number(select.value), revision = setting.revision;
-        if (!confirm(`将 115 与回源端并发上限从 ${setting.limit} 调整为 ${limit}？已有请求会继续。`)) return;
-        writing = true;
+        if (!confirm(`将 ${id} 与回源端并发上限从 ${setting.limit} 调整为 ${limit}？已有请求会继续。`)) return;
+        node.writing = true;
+        node.result = "正在保存并等待网关确认…";
         showLimit();
-        const result = find("limit-result");
-        result.textContent = "正在保存并等待网关确认…";
         try {
-            const res = await fetch("limit", { method: "POST", credentials: "same-origin", mode: "same-origin",
+            const res = await fetch(node.prefix + "limit", { method: "POST", credentials: "same-origin", mode: "same-origin",
                 redirect: "error", signal: AbortSignal.timeout(5000),
                 headers: { "Content-Type": "application/json", "X-Traffic-Control": "1" },
                 body: JSON.stringify({ limit, revision }) });
             if (res.status === 401) { location.replace("/dashboard?traffic=dns"); return; }
-            if (res.status === 409) { result.textContent = "版本变化或回程未同步，未覆盖。请重新选择。"; return; }
+            if (res.status === 409) { node.result = "版本变化或回程未同步，未覆盖。请重新选择。"; return; }
             if (!res.ok) throw new Error();
-            setting = await res.json();
-            pending = { limit, revision: setting.revision };
-            result.textContent = "已保存，等待两端回读。可稍后点击刷新核对。";
+            node.setting = await res.json();
+            node.pending = { limit, revision: node.setting.revision };
+            node.result = "已保存，等待两端回读。可稍后点击刷新核对。";
         } catch {
-            result.textContent = "未确认修改结果，请刷新核对。";
-            setting = null;
+            node.result = "未确认修改结果，请刷新核对。";
+            node.setting = null;
         } finally {
-            writing = false;
-            showLimit();
+            node.writing = false;
+            if (view === id) showLimit();
             refreshLoad();
         }
     };
@@ -277,7 +293,7 @@
     function compareCard(id, data) {
         const card = find("host-" + id);
         const title = make("div", "", "row");
-        title.append(make("h2", id === "47" ? "47 · 常规入口" : "115 · 压缩入口", id === "47" ? "a" : "b"));
+        title.append(make("h2", id === "47" ? "47 · 常规入口" : `${id} · 压缩入口`, colors[id]));
         card.replaceChildren(title);
         if (!data) {
             card.append(make("p", "采集不可用，暂停显示该机数据。", "warn"));
@@ -299,7 +315,7 @@
         card.append(grid, make("p", `总内存 ${mb(data.total)} · ${id === "47" ? "HAProxy" : "压缩网关"} ${mb(data.edge.current)}`));
         const t = data.totals;
         const stats = make("div", "", "compare-stats gateway-stats");
-        const values = id === "115" ? [
+        const values = relays[id] ? [
             ["当前并发 / 上限", usage(data.latest)], ["近一小时并发峰值", String(t.peak)],
             ["累计转发失败", total(t.failures, t.originFailures)], ["并发拒绝 · 503", total(t.rejected, t.originRejected)],
             ["上游 HTTP 5xx", t.upstream], ["压缩正文节省", saving(t)],
@@ -314,7 +330,7 @@
                 (typeof value === "number" && value > 0) || value === "异常" ? "fault" : ""));
             stats.append(cell);
         }
-        card.append(stats, make("p", id === "115" ? "错误按各进程本次启动累计 · 在「115 · 压缩」查看明细和调整并发" :
+        card.append(stats, make("p", relays[id] ? `错误按各进程本次启动累计 · 在「${id} · 压缩」查看明细和调整并发` :
             "全站 443 连接包含其他站点，不能换算为 Sub2API 请求数。"));
     }
 
@@ -351,7 +367,7 @@
             const ceiling = Math.max(1, Math.ceil(Math.max(...peaks) / step)) * step;
             heading.append(make("h3", label), make("small", `0 – ${format(ceiling)}`));
             series.forEach(([id, rows], i) => {
-                const color = id === "47" ? "a" : "b";
+                const color = colors[id];
                 const path = document.createElementNS(ns, "path");
                 path.setAttribute("d", line(rows, index, start, range, ceiling));
                 path.setAttribute("class", color);
@@ -387,7 +403,7 @@
 
     function relay(data) {
         const { direct, totals, latest, interval } = data;
-        put("title", "115 · 压缩入口");
+        put("title", `${view} · 压缩入口`);
         put("scope", "网关 HTTP 请求数包含网页、模型列表、推理和健康检查。");
         put("process", "压缩网关内存");
         put("rpm", interval ? `${number(interval.requests)} 次${interval.complete ? "" : "（部分）"}` : "—");
@@ -469,6 +485,7 @@
         for (const button of tabs) button.setAttribute("aria-pressed", String(button.dataset.view === view));
         const both = view === "compare";
         incidents.hidden = view === "47";
+        if (!incidents.hidden) showIncidents();
         find("comparison").hidden = !both;
         find("metric-body").hidden = both || !hosts[view];
         const visible = both ? Object.keys(endpoints) : [view];
@@ -479,7 +496,7 @@
         }
         put("warning", messages.join(" "));
         put("time", both ? "每 10 秒采集" : hosts[view] ? `采样于 ${clock(hosts[view].at)}` : "");
-        put("state", both ? (messages.length ? "请检查" : "两台采集中") :
+        put("state", both ? (messages.length ? "请检查" : endpoints["120"] ? "三台采集中" : "两台采集中") :
             hosts[view] ? memoryLabel(hosts[view]) : "数据不可用");
         find("metric-state").classList.toggle("locked", messages.length > 0);
         if (both) compare();
@@ -494,6 +511,15 @@
             if (!res.ok) throw new Error("unavailable");
             const data = await res.json();
             hosts[id] = data.status === "ok" ? data : null;
+            if (id === "120" && !endpoints[id] && ["ok", "stale"].includes(data.status)) {
+                endpoints[id] = url;
+                document.querySelector('[data-view="120"]').hidden = false;
+                document.querySelector('[data-view="compare"]').textContent = "三机对比";
+                document.querySelector(".load-tabs").classList.add("has-wrq");
+                document.querySelector(".compare-cards").classList.add("has-wrq");
+                find("host-120").hidden = find("wrq-legend").hidden = false;
+                await Promise.all([readLimit(relays[id]), readIncidents(relays[id])]);
+            }
         } catch {
             hosts[id] = null;
         }
@@ -501,7 +527,11 @@
     async function refreshLoad() {
         if (busy || document.hidden) return;
         busy = true;
-        await Promise.all([...Object.entries(endpoints).map(([id, url]) => read(id, url)), readLimit(), readIncidents()]);
+        const nodes = Object.keys(endpoints).filter(id => relays[id]);
+        await Promise.all([
+            read("47", endpoints["47"]), read("115", endpoints["115"]), read("120", "wrq-load.json"),
+            ...nodes.flatMap(id => [readLimit(relays[id]), readIncidents(relays[id])]),
+        ]);
         busy = false;
         render();
     }

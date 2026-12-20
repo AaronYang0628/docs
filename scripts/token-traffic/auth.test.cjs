@@ -23,7 +23,7 @@ function app(verify, operator) {
 
 test("anonymous and unrecognized sessions never receive HTML, assets or DNS samples", async () => {
     const request = app(() => assert.fail("no Kuma login for ordinary GET"));
-    for (const url of [...files.keys(), "/traffic", "/traffic/lab", "/traffic/dns.json", "/traffic/load.json", "/traffic/incidents.json", "/traffic/primary-load.json", "/traffic/control", "/traffic/preview", "/traffic/apply", "/traffic/limit", "/traffic/rollout"]) {
+    for (const url of [...files.keys(), "/traffic", "/traffic/lab", "/traffic/dns.json", "/traffic/load.json", "/traffic/incidents.json", "/traffic/primary-load.json", "/traffic/control", "/traffic/preview", "/traffic/apply", "/traffic/limit", "/traffic/rollout", "/traffic/wrq-load.json", "/traffic/wrq-incidents.json", "/traffic/wrq-limit"]) {
         for (const method of ["GET", "HEAD"]) {
             const res = await request(url + "?test=1", method, { cookie: "__Host-uptime-traffic=unknown" });
             assert.equal(res.status, ["/traffic", "/traffic/", "/traffic/lab", "/traffic/lab/"].includes(url) ? 302 : 401);
@@ -39,7 +39,7 @@ test("gateway and rollout writes require a verified pinned operator and same-ori
         const request = app(() => true, () => admin);
         const auth = await request("/traffic/session", "POST", login);
         const cookie = auth.headers["Set-Cookie"].split(";")[0];
-        for (const path of ["/traffic/limit", "/traffic/rollout"]) {
+        for (const path of ["/traffic/limit", "/traffic/wrq-limit", "/traffic/rollout"]) {
             assert.equal((await request(path, "POST")).status, 401);
             assert.equal((await request(path, "POST", { cookie, origin })).status, 403);
             assert.equal((await request(path, "POST", { cookie, origin: "https://example.org", "x-traffic-control": "1" })).status, 403);

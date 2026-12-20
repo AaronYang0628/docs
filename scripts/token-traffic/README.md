@@ -4,11 +4,13 @@
 
 `/traffic/lab/` 与离线演练版共用代码。登录后的 Kuma 导航栏通过 `nav.js` 添加「Token 分流」链接。
 
-## 47 / 115 实时负载
+## 47 / 115 实时负载与可选第三入口
 
 登录后打开 `https://uptime.72602.space/traffic/#live`。双机对比按实际时间对齐 CPU、可用内存及网卡出入站速率，支持 5、15、60 分钟。页面默认每 60 秒刷新一次，顶部滑动开关会记住本机偏好。关闭后可点「刷新」手动更新；隐藏页面暂停自动请求，开启时切回页面会立即刷新。
 
 两台主机仍每 10 秒采集一次，来源分别是 `72602-minipc` 上的 `token-primary-metrics.service` 和 `token-secondary-metrics.service`。两路快照和连接独立，故障时不拿另一台的结果补齐。部署方式见私有仓库 `services/token-secondary/metrics/README.md`。`GET /traffic/primary-load.json` 与 `GET /traffic/load.json` 都需要有效的 Kuma 面板会话。
+
+当独立的 `wrq-load.json` 快照可读时，页面增加「120 · 压缩」和第三条对比曲线。该入口使用 `wrq-incidents.json` 和管理员专用的 `/traffic/wrq-limit`（`limit-wrq.sock`），与 115 的草稿、版本、操作回执和历史隔离。缺少采集数据时不从其他机器补齐，也不复用 115 的候选请求 ID。监控接入不表示 DNS 放量，当前调权仍只支持已核验的 47 和 115 两条记录。
 
 - **47**：HAProxy `web_https` 是全站 443 TCP 前端。`conn_tot` 增量是新连接数，`scur` 是当前连接数；`web_https_backend` 的两个后端只表示默认回程。TLS 在集群终止，多个域名共用前端，不能据此计算 Sub2API 请求量、业务带宽或分流比例。
 - **115**：接收量统计已获取并发槽的请求，包含健康检查、网页和模型接口，不记录 IP、请求头、内容和用户身份。转发失败为两端代理错误事件之和，不是去重后的请求数。并发拒绝 503、上游 5xx（仅回源侧计一次）、解压校验失败分别统计。回源采样缺失时合计显示未知。压缩节省率仅针对已压缩的上传正文。

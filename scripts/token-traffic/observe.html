@@ -34,12 +34,13 @@
           <button data-view="compare" aria-pressed="true">双机对比</button>
           <button data-view="47" aria-pressed="false">47 · 常规</button>
           <button data-view="115" aria-pressed="false">115 · 压缩</button>
+          <button data-view="120" aria-pressed="false" hidden>120 · 压缩</button>
         </div>
         <div class="tools"><small id="metric-time"></small><strong class="badge" id="metric-state">加载中</strong></div>
       </div>
       <p id="metric-warning" class="warn" role="status"></p>
       <details id="failures">
-        <summary>115 · 异常记录 <span id="incident-summary">正在读取…</span></summary>
+        <summary><span id="incident-host">115</span> · 异常记录 <span id="incident-summary">正在读取…</span></summary>
         <div class="row incident-tools">
           <small id="incident-period"></small>
           <select id="incident-filter" aria-label="筛选异常记录">
@@ -60,10 +61,11 @@
         <div class="compare-cards">
           <div class="compare-card" id="host-47"></div>
           <div class="compare-card" id="host-115"></div>
+          <div class="compare-card" id="host-120" hidden></div>
         </div>
         <div class="row trend-title">
           <h3>整机趋势 <small id="compare-range"></small></h3>
-          <div class="legend"><span class="a">● 47</span><span class="b">● 115</span>
+          <div class="legend"><span class="a">● 47</span><span class="b">● 115</span><span class="c" id="wrq-legend" hidden>● 120</span>
             <select id="compare-window" aria-label="对比时间范围">
               <option value="5">近 5 分钟</option>
               <option value="15" selected>近 15 分钟</option>
@@ -95,7 +97,7 @@
         </div>
         <div id="limit-panel" hidden>
           <div class="row">
-            <div><h3>并发管理 · 115 与回源端</h3><p id="limit-status"></p></div>
+            <div><h3 id="limit-title">并发管理 · 115 与回源端</h3><p id="limit-status"></p></div>
             <div class="tools">
               <label for="limit-select">目标并发</label>
               <select id="limit-select" disabled></select>

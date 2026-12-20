@@ -113,10 +113,11 @@ async function administer(req, res, route, call = request) {
     const post = req.method === "POST";
     const v = post ? await input(req) : null;
     try {
-        if (route === "/traffic/limit") {
+        if (route === "/traffic/limit" || route === "/traffic/wrq-limit") {
             if (post && (!v || Object.keys(v).length !== 2 || !validLimit(v.limit) ||
                 !Number.isSafeInteger(v.revision) || v.revision < 1)) return reply(400);
-            const { code, data } = await call("limit", "/limit", post ? { limit: v.limit, revision: v.revision } : null);
+            const socket = route === "/traffic/wrq-limit" ? "limit-wrq" : "limit";
+            const { code, data } = await call(socket, "/limit", post ? { limit: v.limit, revision: v.revision } : null);
             if (code === 409) return reply(409);
             if (!(code === 200 || (post && code === 202)) || !validLimit(data.limit) ||
                 !Number.isSafeInteger(data.revision) || data.revision < 1 || typeof data.synced !== "boolean" ||

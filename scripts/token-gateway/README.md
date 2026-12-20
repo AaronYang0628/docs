@@ -41,7 +41,7 @@ byte counters include only completed encoded uploads and exclude protocol
 overhead. They do not represent provider token usage, total interface traffic
 or the request share of other gateways.
 
-`cmd/ingress` has two mutually exclusive modes. `-allow-file` restricts
+`cmd/ingress` has three mutually exclusive modes. `-allow-file` restricts
 validation to one IPv4 address. The active `-direct-test` service accepts
 explicit host overrides from any IPv4 source on the existing HTTP/HTTPS
 ports, with no two-hour timeout. Its separate nftables table blocks direct
@@ -51,6 +51,14 @@ go to distinct loopback services, unknown names are rejected, and HTTP for
 the production Host redirects to HTTPS. The same protected listener serves
 the 115 share of the manual DNS canary. Drain DNS and connections before
 stopping it, including for a rollback.
+
+For a new dedicated IPv4 machine use `-dedicated` under a separate systemd
+notify unit. It binds 80 and 443 directly, redirects only the production
+host and sends only that SNI to the local 19843 listener. It rejects the
+experiment name on both ports. Never use this mode on the shared 115 host.
+The independent WRQ origin sets `TOKEN_LIMIT_INSTANCE=wrq`, uses its own
+`token-wrq-limit` state directory and `limit-wrq.sock`, and requires a
+dedicated trust root, two separate return identities and its own leafs.
 
 Both relays default to 12 in flight without configuration. The production
 origin's systemd-activated local socket accepts versioned 8–24 changes from

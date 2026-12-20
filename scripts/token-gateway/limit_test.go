@@ -16,6 +16,25 @@ import (
 	"time"
 )
 
+func TestIndependentControlPaths(t *testing.T) {
+	legacy, err := controlSocket("", "/var/lib/token-secondary-limit")
+	if err != nil || legacy != "/run/token-secondary-control/limit.sock" {
+		t.Fatal("existing origin control path changed")
+	}
+	wrq, err := controlSocket("wrq", "/var/lib/token-wrq-limit")
+	if err != nil || wrq != "/run/token-secondary-control/limit-wrq.sock" {
+		t.Fatal("missing independent control socket")
+	}
+	for _, pair := range [][2]string{
+		{"wrq", "/var/lib/token-secondary-limit"}, {"", "/var/lib/token-wrq-limit"},
+		{"other", "/var/lib/token-wrq-limit"},
+	} {
+		if _, err := controlSocket(pair[0], pair[1]); err == nil {
+			t.Fatal("misconfigured node accepted")
+		}
+	}
+}
+
 func TestBoundedBrowserBurst(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		var g admission

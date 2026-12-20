@@ -12,7 +12,7 @@ async function check(input, call, route = "/traffic/preview") {
         writeHead(code) { this.status = code; return this; },
         end(data) { this.data = JSON.parse(data); },
     };
-    const run = ["/traffic/limit", "/traffic/rollout"].includes(route) ? administer : preflight;
+    const run = ["/traffic/limit", "/traffic/wrq-limit", "/traffic/rollout"].includes(route) ? administer : preflight;
     await run(req, res, route, call);
     return res;
 }
@@ -31,6 +31,17 @@ test("bounded limit changes reject stale revisions and only project verified res
     });
     assert.equal(res.status, 202);
     assert.deepEqual(res.data, { limit: 16, revision: 4, synced: false });
+});
+
+test("WRQ writes are pinned to their own socket; an outage never redirects them to 115", async () => {
+    const calls = [];
+    const value = { limit: 18, revision: 5 };
+    const result = await check(value, (socket, route, data) => {
+        calls.push([socket, route, data]);
+        throw new Error("WRQ is offline");
+    }, "/traffic/wrq-limit");
+    assert.deepEqual(calls, [["limit-wrq", "/limit", value]]);
+    assert.equal(result.status, 503);
 });
 
 test("DNS writer is locked when absent and keeps 47 enabled across manual changes", async () => {

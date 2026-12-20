@@ -247,9 +247,25 @@ func (a *admission) serveLocal(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(a.snapshot())
 }
 
+// Keep each origin's persisted limit and operator socket paired. The old
+// deployment has no instance variable and keeps its existing paths.
+func controlSocket(instance, stateDir string) (string, error) {
+	switch {
+	case instance == "" && stateDir == "/var/lib/token-secondary-limit":
+		return "/run/token-secondary-control/limit.sock", nil
+	case instance == "wrq" && stateDir == "/var/lib/token-wrq-limit":
+		return "/run/token-secondary-control/limit-wrq.sock", nil
+	default:
+		return "", errors.New("unexpected control instance or state directory")
+	}
+}
+
 func (a *admission) startControl() error {
-	if os.Getenv("LISTEN_PID") != strconv.Itoa(os.Getpid()) || os.Getenv("LISTEN_FDS") != "1" ||
-		os.Getenv("STATE_DIRECTORY") != "/var/lib/token-secondary-limit" {
+	socketPath, err := controlSocket(os.Getenv("TOKEN_LIMIT_INSTANCE"), os.Getenv("STATE_DIRECTORY"))
+	if err != nil {
+		return err
+	}
+	if os.Getenv("LISTEN_PID") != strconv.Itoa(os.Getpid()) || os.Getenv("LISTEN_FDS") != "1" {
 		return errors.New("expected systemd state and socket")
 	}
 	a.path = filepath.Join(os.Getenv("STATE_DIRECTORY"), "limit.json")
@@ -262,7 +278,7 @@ func (a *admission) startControl() error {
 	f := os.NewFile(3, "limit.sock")
 	defer f.Close()
 	l, err := net.FileListener(f)
-	if err != nil || l.Addr().Network() != "unix" || l.Addr().String() != "/run/token-secondary-control/limit.sock" {
+	if err != nil || l.Addr().Network() != "unix" || l.Addr().String() != socketPath {
 		return errors.New("invalid listener")
 	}
 	srv := http.Server{

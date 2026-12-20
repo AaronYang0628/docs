@@ -91,7 +91,7 @@ function guard(verify = kumaLogin, operator = isOperator) {
             res.writeHead(204, { "Set-Cookie": `${cookie}=${key}; ${attributes}; Max-Age=${ttl}` }).end();
             return false;
         }
-        const privileged = route === "/traffic/limit" || route === "/traffic/rollout";
+        const privileged = ["/traffic/limit", "/traffic/wrq-limit", "/traffic/rollout"].includes(route);
         if (privileged && !sessions.get(id)?.admin) {
             res.writeHead(sessions.has(id) ? 403 : 401).end();
             return false;

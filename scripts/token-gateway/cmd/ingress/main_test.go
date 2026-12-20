@@ -25,37 +25,42 @@ func (c *capture) Write(data []byte) (int, error) {
 func (c *capture) Read(b []byte) (int, error) { return c.Conn.Read(b) }
 
 func TestExactSNI(t *testing.T) {
-	for host, want := range map[string]string{
-		production: "127.0.0.1:19843", experiment: "127.0.0.1:443",
-		production + ".invalid": "", "token-beta.72602.space": "", "127.0.0.1": "",
+	for _, tc := range []struct {
+		host      string
+		dedicated bool
+		want      string
+	}{
+		{production, false, "127.0.0.1:19843"}, {experiment, false, "127.0.0.1:443"},
+		{production, true, "127.0.0.1:19843"}, {experiment, true, ""},
+		{production + ".invalid", false, ""}, {"token-beta.72602.space", true, ""}, {"127.0.0.1", false, ""},
 	} {
 		a, b := net.Pipe()
 		a.SetDeadline(time.Now().Add(3 * time.Second))
 		c := &capture{Conn: b}
 		done := make(chan error, 1)
 		go func() {
-			done <- tls.Client(c, &tls.Config{ServerName: host, NextProtos: []string{"h2", "http/1.1"}}).Handshake()
+			done <- tls.Client(c, &tls.Config{ServerName: tc.host, NextProtos: []string{"h2", "http/1.1"}}).Handshake()
 		}()
-		got, prefix := inspect(a)
+		got, prefix := inspect(a, tc.dedicated)
 		a.Close()
 		err := <-done
 		b.Close()
-		if got != want || !errors.Is(err, io.EOF) || len(prefix) == 0 || !bytes.Equal(prefix, c.Bytes()) {
-			t.Fatalf("unexpected handshake routing for %s: %q %v", host, got, err)
+		if got != tc.want || !errors.Is(err, io.EOF) || len(prefix) == 0 || !bytes.Equal(prefix, c.Bytes()) {
+			t.Fatalf("unexpected handshake routing for %s: %q %v", tc.host, got, err)
 		}
 	}
 }
 
 func TestHTTPRedirect(t *testing.T) {
-	h := clearHTTP()
 	for _, tc := range []struct {
-		host string
-		code int
-	}{{production, 308}, {"other.invalid", 421}} {
+		host      string
+		dedicated bool
+		code      int
+	}{{production, false, 308}, {"other.invalid", false, 421}, {production, true, 308}, {experiment, true, 421}} {
 		r := httptest.NewRequest("GET", "/x%2By?q=x%2By", nil)
 		r.Host = tc.host
 		rec := httptest.NewRecorder()
-		h.ServeHTTP(rec, r)
+		clearHTTP(tc.dedicated).ServeHTTP(rec, r)
 		if rec.Code != tc.code || (tc.code == 308 && rec.Header().Get("Location") != "https://"+production+"/x%2By?q=x%2By") {
 			t.Fatal("redirect destination or status")
 		}

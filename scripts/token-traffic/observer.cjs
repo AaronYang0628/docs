@@ -67,17 +67,18 @@ function handler(files, authorize = guard()) {
             res.writeHead(503).end();
             return;
         }
-        if (route === "/traffic/limit" || route === "/traffic/rollout") {
+        if (["/traffic/limit", "/traffic/wrq-limit", "/traffic/rollout"].includes(route)) {
             await administer(req, res, route);
         } else if (["/traffic/control", "/traffic/preview", "/traffic/apply"].includes(route)) {
             await preflight(req, res, route);
         } else if (route === "/traffic" || route === "/traffic/lab") {
             res.writeHead(308, { Location: route + "/" }).end();
-        } else if (route === "/traffic/load.json" || route === "/traffic/primary-load.json") {
-            const metrics = await load(route === "/traffic/primary-load.json");
+        } else if (["/traffic/load.json", "/traffic/primary-load.json", "/traffic/wrq-load.json"].includes(route)) {
+            const metrics = await load(route === "/traffic/primary-load.json", route === "/traffic/wrq-load.json");
             res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(metrics));
-        } else if (route === "/traffic/incidents.json") {
-            res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(await incidents(req.trafficAdmin)));
+        } else if (route === "/traffic/incidents.json" || route === "/traffic/wrq-incidents.json") {
+            const history = await incidents(req.trafficAdmin, route === "/traffic/wrq-incidents.json");
+            res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(history));
         } else if (route === "/traffic/dns.json") {
             const [config, validatedAt] = await Promise.all([configuration(), lastValidation()]);
             res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ hostname, history, config, validatedAt }));
