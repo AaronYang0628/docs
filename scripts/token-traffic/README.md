@@ -13,8 +13,11 @@
 ```sh
 node scripts/token-traffic/fleet-demo.cjs 3 > /tmp/opencode/traffic-3.html
 node scripts/token-traffic/fleet-demo.cjs 10 > /tmp/opencode/traffic-10.html
+node scripts/token-traffic/fleet-demo.cjs 3 --slb > /tmp/opencode/traffic-slb.html
 CHROMIUM="$(command -v chromium)" node --test scripts/token-traffic/*.test.cjs
 ```
+
+`--slb` 在生成时调用[请求级调度器](../token-gateway/cmd/traffic-slb/README.md)的离线计算模式，需要 Go 1.25+。页面的偏流演练展示串行、突发、单机满载、带宽紧张、排空和总容量不足六种场景。请求权重只在压缩池内生效，DNS 草稿不会改变演练结果。它可以分摊新请求的处理工作，客户端的响应仍占用第一跳公网出口。
 
 ## 实时负载
 

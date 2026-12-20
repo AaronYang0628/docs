@@ -1,5 +1,9 @@
 # Paired request relay — secondary entry
 
+The fleet's [experimental L7 scheduler](cmd/traffic-slb/README.md) is a separate
+binary. It is evaluated offline, ahead of edge admission. Building the normal
+gateway and SNI router does not start it or change request routing.
+
 This is a standalone candidate binary, separate from the synthetic test
 service and its credentials. It has no default hostname, peers, certificates
 or DNS mutations. Host configuration belongs to the private operations

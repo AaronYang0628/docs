@@ -20,6 +20,11 @@ async function exercise(count) {
         assert(document.querySelectorAll("#compare-plots path").length === count * 4, "charts");
         assert(document.querySelectorAll("#sliders input").length === count - 1, "sliders");
         assert(el("capacity-plan").textContent.includes("115 承压"), "capacity plan");
+        if (count === 3) {
+            assert(document.querySelectorAll("#slb-demo details").length === 6, "SLB cases");
+            const split = [...document.querySelectorAll("#slb-demo details[open] b")].map(n => n.textContent);
+            assert(split.join(",") === "12,17,19,0", "SLB skew");
+        }
         assert(document.documentElement.scrollWidth <= innerWidth, "overflow");
         const id = count === 3 ? "120" : "e10";
         assert(el("slider-" + id).valueAsNumber === (count === 3 ? 50 : 10), "initial");
@@ -60,7 +65,7 @@ async function exercise(count) {
 
 for (const [count, width] of [[3, 1366], [10, 1366], [10, 375]]) {
     test(`isolated Traffic UI: ${count} entries at ${width}px`, { skip: !process.env.CHROMIUM }, async t => {
-        const html = page(count, exercise);
+        const html = page(count, exercise, count === 3);
         const server = createServer((req, res) => {
             if (req.url !== "/") return res.writeHead(404).end();
             res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(html);
