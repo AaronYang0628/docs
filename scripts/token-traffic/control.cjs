@@ -2,8 +2,8 @@
 
 const http = require("node:http");
 
-// Only the fixed, credential-free preflight socket is available. Browser
-// credentials, headers and request parameters are never forwarded verbatim.
+// The preview socket is independent of the writer. No browser credentials
+// or headers are forwarded to either host service.
 function rpc(path, data) {
     if (path !== "/preview" && path !== "/status") throw new Error("unsupported preflight");
     return request("control", path, data);
@@ -124,8 +124,9 @@ async function administer(req, res, route, call = request) {
             return reply(code, { limit: data.limit, revision: data.revision, synced: data.synced });
         }
         if (route !== "/traffic/rollout") return reply(404);
-        if (post && (!v || Object.keys(v).length !== 3 || ![0, 10].includes(v.expected) ||
-            v.secondaryPercent !== 10 - v.expected || typeof v.requestId !== "string" ||
+        if (post && (!v || Object.keys(v).length !== 3 ||
+            ![v.expected, v.secondaryPercent].every(n => percent(n) && n < 100) ||
+            v.secondaryPercent === v.expected || typeof v.requestId !== "string" ||
             !/^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/.test(v.requestId))) return reply(400);
         let enabled = false;
         try {
@@ -136,7 +137,7 @@ async function administer(req, res, route, call = request) {
         if (!enabled) return reply(423, { enabled: false });
         const { expected, secondaryPercent, requestId } = v;
         const { code, data } = await call("rollout", "/apply", { expected, secondaryPercent, requestId });
-        if (code === 409 || code === 423) return reply(code);
+        if ([409, 423, 429].includes(code)) return reply(code);
         if (code !== 200 || data.primaryPercent !== 100 - secondaryPercent ||
             data.secondaryPercent !== secondaryPercent) return reply(503);
         return reply(200, { primaryPercent: 100 - secondaryPercent, secondaryPercent });

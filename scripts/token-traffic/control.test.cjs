@@ -33,15 +33,17 @@ test("bounded limit changes reject stale revisions and only project verified res
     assert.deepEqual(res.data, { limit: 16, revision: 4, synced: false });
 });
 
-test("DNS writer stays locked when absent and only allows manual 0↔10 transitions", async () => {
+test("DNS writer is locked when absent and keeps 47 enabled across manual changes", async () => {
     const requestId = require("node:crypto").randomUUID();
     const call = (v, rpc) => check({ ...v, requestId }, rpc, "/traffic/rollout");
     const launch = { expected: 0, secondaryPercent: 10 };
-    for (const bad of [{ ...launch, secondaryPercent: 20 }, { ...launch, expected: 10 }, { ...launch, name: "another" }]) {
+    for (const bad of [{ ...launch, expected: 10 }, { ...launch, name: "another" },
+        ...[-1, 1.25, 100, "20", null].flatMap(n => [{...launch, secondaryPercent: n}, {...launch, expected: n}])]) {
         assert.equal((await call(bad, () => assert.fail())).status, 400);
     }
     assert.equal((await call(launch, () => { throw new Error("no writer"); })).status, 423);
-    for (const target of [launch, { expected: 10, secondaryPercent: 0 }]) {
+    for (const target of [launch, { expected: 10, secondaryPercent: 20 }, { expected: 20, secondaryPercent: 99 },
+        { expected: 99, secondaryPercent: 1 }, { expected: 1, secondaryPercent: 0 }]) {
         const res = await call(target, (socket, path, body) => {
             assert.equal(socket, "rollout");
             if (path === "/status") return { code: 200, data: { enabled: true } };
@@ -52,6 +54,9 @@ test("DNS writer stays locked when absent and only allows manual 0↔10 transiti
         assert.equal(res.status, 200);
         assert.deepEqual(res.data, { primaryPercent: 100 - target.secondaryPercent, secondaryPercent: target.secondaryPercent });
     }
+    const write = reply => call(launch, (_, path) => path === "/status" ? { code: 200, data: { enabled: true } } : reply);
+    assert.equal((await write({ code: 409 })).status, 409);
+    assert.equal((await write({ code: 200, data: { primaryPercent: 80, secondaryPercent: 20 } })).status, 503);
 });
 
 test("concurrent previews are isolated, locked and only return approved fields", async () => {

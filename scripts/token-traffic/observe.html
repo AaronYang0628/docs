@@ -18,7 +18,7 @@
   <main class="wrap">
     <div class="row heading">
       <div><h1>token.72602.space</h1><p>入口负载每 10 秒采集，权威 DNS 每分钟采样。</p></div>
-      <div class="tools"><small id="asof"></small><button id="refresh">刷新</button></div>
+        <div class="tools"><small id="asof"></small><button id="refresh">刷新</button></div>
     </div>
     <p id="notice" role="status">正在获取 DNS 样本…</p>
     <section id="live">
@@ -101,20 +101,46 @@
         <p class="metrics-note" id="metric-note"></p>
       </div>
     </section>
-    <section>
-      <div class="row"><h2>生产解析配置</h2><strong class="badge" id="provider">核对中</strong></div>
-      <div class="measure">
-        <div class="row"><b class="a" id="primary">47 · —</b><b class="b" id="secondary">115 · —</b></div>
-        <meter id="allocation" min="0" max="100" aria-label="47 生产解析配置比例" hidden></meter>
-      </div>
-      <div class="row trend-title"><p id="policy"></p><small id="verified"></small></div>
-      <p class="warn" id="drift" role="alert"></p>
-      <hr>
-      <div class="row">
-        <div><h3 id="rollout-stage">115 · 定向验收</h3><p id="last-validation">尚无定向 HTTPS 验收结果。</p><p>定向检查覆盖首页、登录页、Helper 和 API 鉴权，不代表已完成用户登录。</p></div>
-        <a class="lab-link" href="lab/">进入分流演练 →</a>
-      </div>
-    </section>
+    <div class="layout" id="allocation-control">
+      <section>
+        <div class="row"><h2>生产解析配置</h2><strong class="badge" id="provider">核对中</strong></div>
+        <div class="measure">
+          <div class="row"><b class="a" id="primary">47 · —</b><b class="b" id="secondary">115 · —</b></div>
+          <meter id="allocation" min="0" max="100" aria-label="47 生产解析配置比例" hidden></meter>
+        </div>
+        <div class="row trend-title"><p id="policy"></p><small id="verified"></small></div>
+        <p class="warn" id="drift" role="alert"></p>
+        <div class="row trend-title"><h3>解析一致性</h3><strong id="consistency">—</strong></div>
+        <hr>
+        <h3 id="rollout-stage">115 · 定向验收</h3>
+        <p id="last-validation">尚无定向 HTTPS 验收结果。</p>
+        <small>检查首页、登录页、Helper 和 API 鉴权，不含实际登录。</small>
+      </section>
+      <section id="weights">
+        <div class="row"><h2>调整 DNS 权重</h2><strong class="badge locked" id="control-state">核对中</strong></div>
+        <p id="reason">调整 115 的解析占比，剩余权重归 47。拖动滑块只修改草稿。</p>
+        <label for="slider" class="row">目标配比 <b id="draft">—</b></label>
+        <input id="slider" type="range" min="0" max="99" value="10" step="1" disabled aria-label="拟定的 115 解析占比">
+        <div class="presets" aria-label="115 占比快捷选择">
+          <button data-percent="10">10%</button><button data-percent="20">20%</button>
+          <button data-percent="30">30%</button><button data-percent="50">50%</button>
+        </div>
+        <div class="pair"><button id="preview" disabled>预检配比</button><button id="rollout-apply" class="primary" disabled>应用配比</button></div>
+        <p id="preview-result" role="status"></p>
+        <p id="rollout-result" role="status"></p>
+        <hr>
+        <button id="primary-only" class="wide" disabled>回退到 47 · 100%</button>
+        <p id="rollout-status">正在核对发布条件…</p>
+      </section>
+    </div>
+    <dialog id="confirm-rollout" aria-labelledby="confirm-heading">
+      <h2 id="confirm-heading">确认修改生产解析</h2>
+      <p>token.72602.space · TTL 600 秒</p>
+      <p id="confirm-from"></p>
+      <p><strong id="confirm-to"></strong></p>
+      <p id="confirm-note"></p>
+      <div class="pair"><button id="rollout-cancel" autofocus>取消</button><button id="rollout-confirm" class="primary">确认应用</button></div>
+    </dialog>
     <div class="layout">
       <section>
         <div class="row"><h2>最新解析</h2><span id="state" class="badge"></span></div>
@@ -129,25 +155,10 @@
         <p>DNS 应答比例不代表业务请求量。47 仅有全站 443 连接数，无法据此计算两台机器的 Token 请求占比。</p>
       </section>
       <section>
-        <div class="row"><h2>手动配比预检</h2><strong class="badge locked" id="control-state">发布已锁定</strong></div>
-        <p id="reason">目标为 DNS 应答比例。预检会与当前配置比对，不写入 DNS，也不排队执行。</p>
-        <label for="slider" class="row">拟定比例 <b id="draft">47 · 90% / 115 · 10%</b></label>
-        <input id="slider" type="range" min="0" max="100" value="10" step="1" aria-label="拟定的 115 解析占比">
-        <div class="pair"><button id="primary-only">预选全切 47</button><button class="primary" id="preview" disabled>校验配比</button></div>
-        <p id="preview-result" role="status" aria-live="polite"></p>
-        <hr>
-        <h3>首轮灰度 · 90 : 10</h3>
-        <p id="rollout-status">正在核对发布条件…</p>
-        <button id="rollout-apply" class="primary wide" disabled>发布 90 : 10</button>
-        <p id="rollout-result" role="status"></p>
-        <hr>
-        <div class="row"><h3>解析一致性</h3><strong id="consistency">—</strong></div>
+        <div class="row"><h2>权威 DNS</h2><small>耗时仅指 DNS 查询</small></div>
+        <div id="answers"></div>
       </section>
     </div>
-    <section>
-      <div class="row"><h2>权威 DNS</h2><small>耗时仅指 DNS 查询</small></div>
-      <div id="answers"></div>
-    </section>
     <section>
       <div class="row"><h2>采样历史</h2><small>保留最近 60 分钟，服务重启后重新累计</small></div>
       <ol id="events"></ol>

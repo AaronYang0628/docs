@@ -21,7 +21,6 @@ header .row { min-height: 66px; padding-block: 12px; }
 .brand svg { color: #68ddd3; }
 .brand span { color: #8d9bb0; }
 .brand a { color: #9bf1e4; font-weight: 500; font-size: 14px; }
-.lab-link { display: block; background: var(--ink); color: white; padding: 11px 14px; text-align: center; text-decoration: none; border-radius: 9px; }
 #addresses { font-size: clamp(20px, 3vw, 28px); overflow-wrap: anywhere; margin: 16px 0; }
 #answers .row { padding-top: 15px; margin-top: 15px; border-top: 1px solid var(--border); }
 #split { margin-bottom: 10px; }
@@ -89,13 +88,23 @@ hr { border: 0; border-top: 1px solid var(--border); margin: 22px 0; }
 #host-115 { background: #f5f3ff; border-color: var(--b); }
 .compare-stats { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; margin-top: 12px; }
 .compare-stats strong { display: block; font-size: clamp(16px, 2vw, 21px); }
+.outbound { display: inline-flex; align-items: baseline; flex-wrap: wrap; column-gap: 5px; white-space: nowrap; }
+.bandwidth-cap { font-size: 13px; font-weight: 500; color: var(--muted); }
 .compare-card p { margin-top: 9px; font-size: 13px; }
 .gateway-stats { border-top: 1px solid #d8d3f0; padding-top: 10px; }
 .gateway-stats small, .gateway-stats strong { display: block; }
 .gateway-stats strong { font-size: 16px; }
 #limit-panel { background: #f5f3ff; border-radius: 10px; margin-top: 14px; padding: 14px; }
 #limit-panel small { display: block; margin-top: 7px; }
-#limit-result:not(:empty), #rollout-result:not(:empty), #rollout-status, #rollout-apply { margin-top: 10px; }
+#limit-result:not(:empty), #rollout-result:not(:empty), #rollout-status { margin-top: 10px; }
+#allocation-control { scroll-margin-top: 14px; }
+#weights .presets { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+#weights .presets button { padding: 6px 0; }
+#weights button[aria-pressed=true] { background: #eeeaff; border-color: var(--b); color: var(--b); }
+#weights hr { margin-block: 16px; }
+#weights #primary-only { color: var(--a); border-color: var(--a); }
+#rollout-status { font-size: 13px; }
+#confirm-to { color: var(--b); }
 #relay-plots path { color: var(--warn); }
 #relay-plots #active-path { color: var(--b); }
 .fault { color: #ad351e; }

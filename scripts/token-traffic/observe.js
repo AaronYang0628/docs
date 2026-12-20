@@ -5,39 +5,90 @@ const time = at => new Date(at).toLocaleTimeString("zh-CN", { hour12: false });
 const summary = answers => answers.map(a => a.address).join("、") || "未收到应答";
 let expected = null;
 let previewing = false;
-let publishing = false, unlocked = false, lastWrite = null;
+let publishing = false, unlocked = false, lastWrite = null, confirmation = null;
+let writableConfig = false, viewerOnly = false, lastObservation = 0;
+const slider = byId("slider");
+const dialog = byId("confirm-rollout");
+const presets = document.querySelectorAll("[data-percent]");
+const ratio = p => `47 · ${100 - p}% / 115 · ${p}%`;
+const currentPercent = () => lastWrite?.percent ?? expected;
 
 function rolloutControls() {
-    const current = lastWrite?.percent ?? expected;
-    const rollback = current === 10;
+    const current = currentPercent();
+    const target = slider.valueAsNumber;
+    const ready = unlocked && writableConfig && current !== null;
+    const busy = publishing || previewing;
     const button = byId("rollout-apply");
-    byId("control-state").textContent = unlocked ? "手动发布" : "发布已锁定";
-    button.textContent = rollback ? "回退至仅 47" : "发布 90 : 10";
-    button.disabled = publishing || !unlocked || ![0, 10].includes(current) || (!rollback && !!lastWrite);
-    byId("rollout-status").textContent = !unlocked ? (rollback ?
-        "云端已启用 90 : 10。面板 DNS 写入已锁定；回退请在阿里云确认 47 健康且启用，再暂停 115 记录并保留服务排空。" :
-        "面板只开放配比预检。手动发布需要预置权重记录并启用专用发布服务。") :
-        rollback ? "回退会在确认 47 健康后暂停 115 解析。已缓存地址与现有连接仍需排空。" :
-        "仅允许 47 占 90%、115 占 10% 的固定首轮配置，不跟随上方预检滑块。";
+    byId("control-state").textContent = publishing ? "发布中" : ready ? "可手动发布" : viewerOnly ? "仅查看" : "发布已锁定";
+    byId("control-state").classList.toggle("locked", !ready);
+    slider.disabled = busy || current === null;
+    for (const b of presets) {
+        b.disabled = slider.disabled;
+        b.setAttribute("aria-pressed", String(target === Number(b.dataset.percent)));
+    }
+    byId("preview").disabled = busy || expected === null || !!lastWrite;
+    byId("primary-only").disabled = !ready || busy || current === 0;
+    button.disabled = !ready || busy || current === target || !!lastWrite;
+    button.textContent = publishing ? "正在回读…" : "应用配比";
+    byId("rollout-status").textContent = viewerOnly ? "仅指定的 Kuma 管理员可以修改生产解析。" :
+        !unlocked ? "专用 DNS 发布服务未启用或暂不可用。预检不会写入云端。" :
+        !ready ? "需要新鲜的双入口加权配置，TTL 600 秒。请刷新核对。" :
+        lastWrite ? "云端已确认，等待采集快照更新。此时仍可回退至 47。" :
+        "115 可选 0%–99%。回退会暂停 115 解析，已缓存地址和长连接仍可继续访问。";
+    if (confirmation && (!ready || confirmation.expected !== current)) {
+        confirmation = null;
+        dialog.close();
+        byId("rollout-result").textContent = "当前配置或发布权限已变化，请重新确认。";
+    }
 }
 
-byId("rollout-apply").onclick = async () => {
-    if (publishing || byId("rollout-apply").disabled || !unlocked) return;
-    const from = lastWrite?.percent ?? expected;
-    const target = 10 - from;
-    if (!confirm(`修改 token.72602.space 生产 DNS：47 ${100 - target}%，115 ${target}%，TTL 600 秒。确认执行？`)) return;
+function ask(target) {
+    const from = currentPercent();
+    if (!unlocked || !writableConfig || publishing || previewing || from === null || from === target) return;
+    confirmation = { expected: from, secondaryPercent: target, requestId: crypto.randomUUID() };
+    byId("confirm-from").textContent = "当前：" + ratio(from);
+    byId("confirm-to").textContent = "目标：" + ratio(target);
+    byId("confirm-note").textContent = target === 0 ?
+        "确认 47 可用后暂停 115 的解析记录，115 继续服务已有连接。" :
+        "生效后权威 DNS 将按新比例应答。递归缓存与现有连接会延迟实际流量变化。";
+    byId("rollout-confirm").textContent = target === 0 ? "确认回退" : "确认应用";
+    dialog.showModal();
+}
+byId("rollout-apply").onclick = () => ask(slider.valueAsNumber);
+byId("primary-only").onclick = () => ask(0);
+byId("rollout-cancel").onclick = () => { confirmation = null; dialog.close(); };
+dialog.oncancel = () => { confirmation = null; };
+byId("rollout-confirm").onclick = async () => {
+    if (!confirmation || !unlocked || !writableConfig || publishing || confirmation.expected !== currentPercent()) return;
+    const payload = confirmation;
+    const target = payload.secondaryPercent;
+    confirmation = null;
+    dialog.close();
     publishing = true;
     rolloutControls();
+    byId("preview-result").textContent = "";
     const result = byId("rollout-result");
     result.textContent = "正在校验生产配置并回读，请勿重复操作…";
     try {
         const res = await fetch("rollout", { method: "POST", mode: "same-origin", credentials: "same-origin",
             redirect: "error", signal: AbortSignal.timeout(62000),
             headers: { "Content-Type": "application/json", "X-Traffic-Control": "1" },
-            body: JSON.stringify({ expected: from, secondaryPercent: target, requestId: crypto.randomUUID() }) });
+            body: JSON.stringify(payload) });
+        if (res.status === 401) { location.replace("/dashboard?traffic=dns"); return; }
+        if (res.status === 409) {
+            result.textContent = "配置冲突或重复提交，请刷新并核对云端配比。";
+            return;
+        }
+        if (res.status === 423 || res.status === 403) {
+            unlocked = false;
+            result.textContent = "当前无法发布，请检查管理员权限和发布服务。";
+            return;
+        }
         if (!res.ok || (await res.json()).secondaryPercent !== target) throw new Error();
-        lastWrite = { at: Date.now(), percent: target };
-        result.textContent = `云端已回读 47 ${100 - target}% / 115 ${target}%。快照与缓存稍后更新。`;
+        lastWrite = { after: lastObservation, percent: target };
+        slider.value = String(target);
+        draft();
+        result.textContent = `云端已回读 ${ratio(target)}。DNS 缓存稍后更新。`;
     } catch {
         result.textContent = "未确认发布结果。请核对最新云端配置，勿重复提交。";
     } finally {
@@ -48,17 +99,16 @@ byId("rollout-apply").onclick = async () => {
 };
 
 function draft() {
-    const value = byId("slider").valueAsNumber;
-    byId("draft").textContent = `47 · ${100 - value}% / 115 · ${value}%`;
+    byId("draft").textContent = ratio(slider.valueAsNumber);
     byId("preview-result").textContent = "";
-    byId("preview").disabled = previewing || expected === null;
+    rolloutControls();
 }
 
 async function preview() {
     if (previewing || expected === null) return;
     const payload = { expected, secondaryPercent: byId("slider").valueAsNumber };
     previewing = true;
-    byId("preview").disabled = true;
+    rolloutControls();
     const result = byId("preview-result");
     result.textContent = "正在核对最新快照…";
     try {
@@ -86,7 +136,7 @@ async function preview() {
         result.textContent = "预检不可用，未更改解析。";
     } finally {
         previewing = false;
-        byId("preview").disabled = expected === null;
+        rolloutControls();
     }
 }
 function text(tag, value) {
@@ -100,9 +150,15 @@ function showConfiguration(config, latest) {
     const canary = config?.status === "canary";
     const known = primary || canary || config?.status === "changed";
     const next = primary || canary ? config.secondaryPercent : null;
-    if (lastWrite && known && (config.observedAt > lastWrite.at || next === lastWrite.percent)) lastWrite = null;
+    writableConfig = next !== null && config.weighted === true && config.ttl === 600;
+    if (known) lastObservation = config.observedAt;
+    if (lastWrite && known && config.observedAt > lastWrite.after) {
+        if (next !== lastWrite.percent) byId("rollout-result").textContent = "采集结果与上次发布不同，请核对当前配比。";
+        lastWrite = null;
+    }
     if (expected !== next) {
         expected = next;
+        if (next !== null) slider.value = String(currentPercent());
         draft();
     }
     rolloutControls();
@@ -110,8 +166,8 @@ function showConfiguration(config, latest) {
     const confirmed = latest?.results.length === 2 && latest.results.every(r =>
         r.answers.length === 1 && allowed.includes(r.answers[0].address) &&
         (config?.ttl == null || config.ttl === r.answers[0].ttl));
-    byId("rollout-stage").textContent = canary ? "115 · 首轮灰度" : primary ? "115 · 定向验收" : "115 · 待核对";
-    byId("provider").textContent = primary ? "仅 47" : canary ? "灰度 90 : 10" : known ? "偏离预期" :
+    byId("rollout-stage").textContent = canary ? "115 · 已参与解析" : primary ? "115 · 未参与解析" : "115 · 待核对";
+    byId("provider").textContent = primary ? "仅 47" : canary ? `加权 ${config.primaryPercent} : ${next}` : known ? "需复核" :
         config?.status === "stale" ? "采集超时" : "尚未确认";
     byId("provider").classList.toggle("warn", !primary && !canary);
     byId("primary").textContent = `47 · ${known ? config.primaryPercent + "%" : "—"}`;
@@ -124,7 +180,7 @@ function showConfiguration(config, latest) {
         "当前没有可信的配置快照，不能用 DNS 采样比例代替云端配置。";
     byId("consistency").textContent = !known || !latest ? "未知" : primary && confirmed ? "两台均确认 47" :
         canary && confirmed ? "应答地址和 TTL 符合预期" : "需复核";
-    byId("drift").textContent = known && !primary && !canary ? "云端配置不在仅 47 或首轮 90 : 10 范围内，请检查解析记录。" :
+    byId("drift").textContent = known && !primary && !canary ? "当前记录不满足主入口保留、整数权重和 TTL 600 的条件。" :
         known && latest && !confirmed ? "请复核权威 DNS 的应答地址和 TTL。" : "";
 }
 
@@ -171,12 +227,14 @@ async function refresh() {
     if (byId("refresh").disabled) return;
     byId("refresh").disabled = true;
     try {
-        const [response, enabled] = await Promise.all([
+        const [response, status] = await Promise.all([
             fetch("dns.json", { credentials: "same-origin", cache: "no-store", signal: AbortSignal.timeout(8000) }),
             fetch("rollout", { credentials: "same-origin", cache: "no-store", signal: AbortSignal.timeout(4000) })
-                .then(async r => r.ok && (await r.json()).enabled === true).catch(() => false),
+                .then(async r => ({ viewer: r.status === 403, enabled: r.ok && (await r.json()).enabled === true }))
+                .catch(() => ({})),
         ]);
-        unlocked = enabled;
+        unlocked = status.enabled === true;
+        viewerOnly = status.viewer === true;
         if (response.status === 401) {
             location.replace("/dashboard?traffic=dns");
             return;
@@ -192,8 +250,8 @@ async function refresh() {
     }
 }
 byId("refresh").onclick = refresh;
-byId("slider").oninput = draft;
-byId("primary-only").onclick = () => { byId("slider").value = 0; draft(); };
+slider.oninput = draft;
+for (const b of presets) b.onclick = () => { slider.value = b.dataset.percent; draft(); };
 byId("preview").onclick = preview;
 refresh();
 setInterval(refresh, 30000);

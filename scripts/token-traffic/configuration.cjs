@@ -19,7 +19,8 @@ function project(snapshot, now = Date.now()) {
         (primaryOnly && (primaryPercent !== 100 || secondaryEnabled))) {
         return { status: "unknown" };
     }
-    const canary = weighted === true && secondaryEnabled && primaryPercent === 90 && secondaryPercent === 10 && ttl === 600;
+    const canary = weighted === true && secondaryEnabled && Number.isInteger(secondaryPercent) &&
+        secondaryPercent > 0 && secondaryPercent < 100 && primaryPercent === 100 - secondaryPercent && ttl === 600;
     return {
         status: primaryOnly ? "primary" : canary ? "canary" : "changed",
         observedAt, primaryPercent, secondaryPercent,

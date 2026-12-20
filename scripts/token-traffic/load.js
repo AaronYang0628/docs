@@ -8,6 +8,8 @@
     const volume = n => mib(n) < 1024 ? mb(n) : `${(mib(n) / 1024).toFixed(1)} GiB`;
     const number = n => n === null ? "—" : n.toLocaleString("zh-CN");
     const rate = n => n === null ? "—" : `${n.toFixed(2)} Mbps`;
+    // Provisioned outbound capacity, independent of observed eth0 peaks.
+    const outboundMbps = { "47": 10, "115": 3 };
     const clock = at => new Date(at).toLocaleTimeString("zh-CN", { hour12: false });
     const percent = n => n === null ? "—" : `${n.toFixed(1)}%`;
     const available = d => `${Math.round(mib(d.latest.available))} MiB`;
@@ -33,6 +35,13 @@
         el.className = cls;
         el.textContent = value;
         return el;
+    }
+
+    function outbound(id, current) {
+        const value = make("span", rate(current), "outbound");
+        value.append(make("span", ` / ${rate(outboundMbps[id])}`, "bandwidth-cap"));
+        value.title = "网卡实时出站 / 公网标称带宽";
+        return value;
     }
 
     function line(history, index, start, range, ceiling) {
@@ -155,10 +164,12 @@
         for (const [label, value] of [
             [`整机 CPU · ${data.cores} 核`, percent(data.latest.cpu)],
             [`可用内存 · ${Math.round(data.latest.available * 100 / data.total)}%`, available(data)],
-            ["出站", rate(data.latest.tx)], ["入站", rate(data.latest.rx)],
+            ["出站", outbound(id, data.latest.tx)], ["入站", rate(data.latest.rx)],
         ]) {
             const cell = make("div", "");
-            cell.append(make("small", label), make("strong", value));
+            const reading = make("strong", "");
+            reading.append(value);
+            cell.append(make("small", label), reading);
             grid.append(cell);
         }
         card.append(grid, make("p", `总内存 ${mb(data.total)} · ${id === "47" ? "HAProxy" : "压缩网关"} ${mb(data.edge.current)}`));
@@ -307,7 +318,7 @@
         put("edge-limit", `峰值 ${mb(edge.peak)} · ${edge.max ? `上限 ${mib(edge.max)} MiB` : "未单独设限"}`);
         put("cpu", percent(latest.cpu));
         put("load", `${data.cores} 核 · 负载 ${data.load.map(n => n.toFixed(2)).join(" / ")}`);
-        put("tx", rate(latest.tx));
+        find("metric-tx").replaceChildren(outbound(view, latest.tx));
         put("rx", `入站 ${rate(latest.rx)}`);
         put("range", `${clock(history[0][0])} — ${clock(data.at)}`);
         plot("req", history, 1, primary ? "443 新连接 / 采样区间" : "HTTP 请求 / 采样区间", number);
