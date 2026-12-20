@@ -20,9 +20,10 @@ import (
 )
 
 const (
-	threshold = 32 << 10
-	maxBody   = 10 << 20
-	framing   = "X-Relay-Original-Size"
+	threshold       = 32 << 10
+	maxBody         = 10 << 20
+	framing         = "X-Relay-Original-Size"
+	admissionHeader = "X-Relay-Admission"
 )
 
 type counters struct {
@@ -147,6 +148,9 @@ func relay(host, peer string, edge bool, transport http.RoundTripper, stats *cou
 			http.Error(w, "relay unavailable", http.StatusBadGateway)
 		},
 		ModifyResponse: func(res *http.Response) error {
+			// Only this edge's gate can decline an unopened upload. Never
+			// let an application or origin response authorize another choice.
+			res.Header.Del(admissionHeader)
 			// Count only responses from the real upstream, not the origin's
 			// own 502/503 or a second copy of the same response on the edge.
 			if !edge && res.StatusCode >= 500 && res.StatusCode < 600 {
@@ -161,6 +165,7 @@ func relay(host, peer string, edge bool, transport http.RoundTripper, stats *cou
 			out.GetBody = nil
 			out.Header.Del("X-Real-IP")
 			out.Header.Del(framing)
+			out.Header.Del(admissionHeader)
 			p.SetXForwarded()
 			if edge && eligible(out) && eligible(p.In) {
 				out.Header.Set(framing, strconv.FormatInt(out.ContentLength, 10))
@@ -192,16 +197,28 @@ func relay(host, peer string, edge bool, transport http.RoundTripper, stats *cou
 			http.Error(w, "request too large", http.StatusRequestEntityTooLarge)
 			return
 		}
+		check := edge && r.Method == http.MethodPost && r.ContentLength > 0 &&
+			r.Header.Get(admissionHeader) == "check" && r.Header.Get("Expect") == "100-continue"
 		if !stats.gate.admit(r) {
 			if r.Context().Err() != nil {
 				return
 			}
 			stats.rejected.Add(1)
+			if check {
+				// Close the HTTP/1.1 hop so the sender need not upload a body
+				// just to make the connection reusable.
+				w.Header().Set(admissionHeader, "full")
+				w.Header().Set("Connection", "close")
+			}
 			http.Error(w, "relay busy", http.StatusServiceUnavailable)
 			return
 		}
 		defer stats.gate.leave()
 		stats.requests.Add(1)
+		if check {
+			r.Header.Del("Expect")
+			w.WriteHeader(http.StatusContinue)
+		}
 		if !edge && len(r.Header.Values(framing)) > 0 {
 			if err := decode(r); err != nil {
 				stats.invalid.Add(1)

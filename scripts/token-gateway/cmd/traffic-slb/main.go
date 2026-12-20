@@ -84,24 +84,28 @@ func readJSON(path string, dst any) error {
 	return nil
 }
 
-func (p *pool) proxy(host, peer string, n *node, tr http.RoundTripper) http.Handler {
-	return &httputil.ReverseProxy{
-		Transport:     tr,
+func (p *pool) forward(w http.ResponseWriter, r *http.Request, host string, peers map[string]string, n *node, tr http.RoundTripper) {
+	route := &dispatch{pool: p, node: n, peers: peers, transport: tr, check: checkUpload(r)}
+	defer func() { p.release(route.node) }()
+	proxy := httputil.ReverseProxy{
+		Transport:     route,
 		FlushInterval: -time.Second,
 		ErrorLog:      log.New(io.Discard, "", 0),
 		Rewrite: func(r *httputil.ProxyRequest) {
-			r.Out.URL.Scheme, r.Out.URL.Host = "https", peer
+			r.Out.URL.Scheme, r.Out.URL.Host = "https", peers[n.id]
 			r.Out.Host = host
 			r.Out.GetBody = nil
 			r.Out.Header.Del("X-Real-IP")
 			r.Out.Header.Del("X-Relay-Original-Size")
 			r.Out.Header.Del("X-Relay-Revision")
 			r.Out.Header.Del("X-Relay-Limit")
+			r.Out.Header.Del(admissionHeader)
 		},
 		ModifyResponse: func(res *http.Response) error {
+			res.Header.Del(admissionHeader)
 			if res.StatusCode == http.StatusServiceUnavailable {
 				p.mu.Lock()
-				n.backend503++
+				route.node.backend503++
 				p.mu.Unlock()
 			}
 			return nil
@@ -111,19 +115,19 @@ func (p *pool) proxy(host, peer string, n *node, tr http.RoundTripper) http.Hand
 				return
 			}
 			p.mu.Lock()
-			n.failures++
-			n.readyUntil = time.Time{}
+			route.node.failures++
+			route.node.readyUntil = time.Time{}
 			p.mu.Unlock()
 			http.Error(w, "backend unavailable", http.StatusBadGateway)
 		},
 	}
+	if route.check {
+		w = hideContinue{w}
+	}
+	proxy.ServeHTTP(w, r)
 }
 
 func (p *pool) handler(host string, peers map[string]string, tr http.RoundTripper) http.Handler {
-	proxies := make(map[*node]http.Handler)
-	for _, n := range p.nodes {
-		proxies[n] = p.proxy(host, peers[n.id], n, tr)
-	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !strings.EqualFold(strings.TrimSuffix(r.Host, ":443"), host) ||
 			r.Method == http.MethodConnect || r.URL.IsAbs() || !strings.HasPrefix(r.URL.Path, "/") {
@@ -142,9 +146,8 @@ func (p *pool) handler(host string, peers map[string]string, tr http.RoundTrippe
 			}
 			return
 		}
-		defer p.release(n)
 		r.Body = http.MaxBytesReader(w, r.Body, 10<<20)
-		proxies[n].ServeHTTP(w, r)
+		p.forward(w, r, host, peers, n, tr)
 	})
 }
 
@@ -181,6 +184,7 @@ func (p *pool) metrics(w http.ResponseWriter, _ *http.Request) {
 			n.id, healthy, n.id, n.inflight, n.id, n.requests)
 		fmt.Fprintf(&text, "slb_backend_503_total{node=%q} %d\nslb_transport_failures_total{node=%q} %d\n",
 			n.id, n.backend503, n.id, n.failures)
+		fmt.Fprintf(&text, "slb_diverted_total{node=%q} %d\n", n.id, n.diverted)
 	}
 	p.mu.Unlock()
 	w.Header().Set("Content-Type", "text/plain; version=0.0.4")
@@ -239,7 +243,7 @@ func main() {
 	tr := &http.Transport{
 		TLSClientConfig:    &tls.Config{MinVersion: tls.VersionTLS12, ServerName: publicHost},
 		DisableCompression: true, TLSHandshakeTimeout: 5 * time.Second, IdleConnTimeout: 60 * time.Second,
-		MaxIdleConnsPerHost: 24, ResponseHeaderTimeout: 600 * time.Second,
+		MaxIdleConnsPerHost: 24, ResponseHeaderTimeout: 600 * time.Second, ExpectContinueTimeout: time.Second,
 	}
 	go periodically(ctx, time.Second, func() { refresh() })
 	for _, n := range p.nodes {

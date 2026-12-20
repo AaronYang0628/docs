@@ -82,6 +82,7 @@ function slbReport() {
     const titles = {
         serial: "90 个串行请求 · 验证 4:5",
         burst: "36 个并发请求 · 全部连入 115",
+        skew: "115 已用 18/24、120 空闲 · 新增 16 个并发请求",
         full: "115 已满 24 并发 · 新增 12 个请求",
         hot: "115 出站占用 95% · 新增 12 个请求",
         drain: "120 排空 · 36 个并发请求",
@@ -90,6 +91,7 @@ function slbReport() {
     return `<section id="slb-demo">
         <div class="row"><h2>请求级分流 · 偏流演练</h2><span class="badge">离线计算</span></div>
         <p>所有请求先到 115。仅模拟两台压缩后端，各 24 并发、3 Mbps，独立请求权重为 4:5。47 保留透传。</p>
+        <p>压力取并发使用率与出站带宽使用率中的较高值。优先分给压力最低的后端，差距在 10 个百分点内才参考权重。</p>
         <p>以下结果由 Go 调度器生成，独立于下方 DNS 草稿。并发场景假设流持续超过 200ms 排队上限。</p>
         ${rows.map(r => {
             if (!Object.hasOwn(titles, r.name) ||
@@ -101,7 +103,7 @@ function slbReport() {
                     <div><small>分流后 · 115 接收</small><b class="b">${r.assigned115}</b></div>
                     <div><small>分流后 · 120 接收</small><b class="c">${r.assigned120}</b></div>
                     <div><small>分流后 · 拒绝</small><b class="${r.poolBusy ? "fault" : "a"}">${r.poolBusy}</b></div>
-                </div></details>`;
+                </div>${r.name === "skew" ? `<p>接入后：115 占用 ${18 + r.assigned115}/24，120 占用 ${r.assigned120}/24。并发占用率差距从 75 个百分点降至 ${(Math.abs(18 + r.assigned115 - r.assigned120) * 100 / 24).toFixed(1)} 个百分点。</p>` : ""}</details>`;
         }).join("")}
         <p>只统计并发槽不足造成的拒绝。转发不会迁移现有连接，也无法增加首次接入节点的公网带宽。</p>
     </section>`;

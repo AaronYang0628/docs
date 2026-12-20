@@ -30,7 +30,10 @@ node ../token-traffic/fleet-demo.cjs 3 --slb > /tmp/opencode/traffic-slb.html
 Simulation uses the actual selection function. The fixtures are not
 production measurements. An HTTP/2 test multiplexes 36 concurrent, held-open
 streams on one local connection, checks first events, exact request identities,
-two destinations and no rejection. Other tests cover 4:5 serial weights,
+two destinations and no rejection. Another test sends 18 concurrent uploads
+through each of two independent fronts using the same load sample. Both
+prefer 120, but it can accept only 24; 115 takes the remaining 12 without
+duplicating a payload. Other tests cover 4:5 serial weights,
 pressure, queue limits, timeouts, cancellation, withdrawal, invalid membership
 and no application-level retry on a dropped response or backend 503.
 
@@ -39,11 +42,15 @@ and no application-level retry on a dropped response or backend 503.
 * Request weights are independent of AliDNS percentages. Zero drains the
   worker. No registration or route is inferred from a client, DNS lookup,
   aggregate telemetry or HTTP header. A staged entry cannot join the pool.
-* Only fresh, directly probed peers with spare slots participate. The score
-  is the configured weight multiplied by estimated free capacity. Pressure
-  is the higher of occupied slots / limit and observed host transmit rate /
-  planning budget. At 85% pressure the worker yields to cooler peers. Healthy
-  workers at equal pressure use smooth weighted round robin.
+* On each new request, consider fresh, directly probed peers with spare slots.
+  Pressure is the higher of occupied slots / limit and measured host transmit
+  rate / planning budget. Exclude peers more than 10 percentage points above
+  the least loaded eligible peer. A worker at 85% or more also yields to any
+  cooler peer below 85%. Only then use smooth weighted round robin, scaling
+  the configured weights by headroom. Zero weight is always a drain.
+  The threshold applies at selection time, not to historical request ratios.
+  For example, 18/24 versus 0/24 directs the next 16 simultaneous streams
+  to the idle peer, bringing the gap down from 75 to 8.3 percentage points.
 * A front reserves a slot immediately and holds it through response streaming
   or upgrade. It discounts its own outstanding requests from the latest edge
   and origin gauges to estimate other fronts' demand. Estimates from different
@@ -51,12 +58,21 @@ and no application-level retry on a dropped response or backend 503.
   Gauge lag, simultaneous arrivals on multiple fronts or a shared upstream
   error can still produce 503s. The fixture does not prove multi-front capacity.
 * With no free worker, at most 32 requests wait up to 200 ms for a slot before
-  local 503. No upload is read into a retry buffer. An accepted inference is
-  never sent to a second backend on a 503, connection loss or SSE interruption.
+  local 503. For known-length POSTs to `/v1/responses`, `/v1/chat/completions`
+  and `/v1/messages` the front uses HTTP/1.1 `Expect: 100-continue` on the
+  worker hop. Only an explicit edge-gate refusal (`503`, connection close,
+  `X-Relay-Admission: full`) **before** any 100 or body read permits one
+  immediate alternate choice. Avoid the full worker for 200 ms. No second
+  wait, body buffering or replay. A transport error, origin rejection,
+  application 503 or interrupted stream never triggers diversion. Use matching
+  edge binaries before enabling a front. An older edge cannot signal a refusal.
 * `127.0.0.1:23444/metrics` distinguishes SLB queue rejections, forwarded
-  backend 503s, transport failures and per-worker outstanding/assigned counts.
-  A backend 503 alone does not identify whether an edge, origin or application
-  rejected it. Cross-check existing paired counters. HTTP probes are not
+  final backend 503s, transport failures and per-worker outstanding/assigned
+  counts. `slb_diverted_total` counts pre-upload diversions **from** a worker.
+  `slb_requests_total` counts only the final worker, once headers or an error
+  arrive. An edge gate refusal increments that edge's rejection counter even
+  if another worker ultimately serves the request. Cross-check SLB counters
+  before interpreting edge refusals as client-visible 503s. HTTP probes are not
   scheduled user requests, but will appear in downstream gateway totals.
 
 ## Integration boundary

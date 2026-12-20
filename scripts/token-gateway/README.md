@@ -4,6 +4,12 @@ The fleet's [experimental L7 scheduler](cmd/traffic-slb/README.md) is a separate
 binary. It is evaluated offline, ahead of edge admission. Building the normal
 gateway and SNI router does not start it or change request routing.
 
+For the optional SLB handshake, only an edge whose concurrency gate is
+already full can send `X-Relay-Admission: full` before accepting an upload.
+It closes that HTTP/1.1 hop without requesting the body. An admitted edge
+sends `100 Continue` and strips the private handshake before forwarding.
+The origin and edge strip the admission marker from application responses.
+
 This is a standalone candidate binary, separate from the synthetic test
 service and its credentials. It has no default hostname, peers, certificates
 or DNS mutations. Host configuration belongs to the private operations

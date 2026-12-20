@@ -13,6 +13,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/http/httptrace"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -186,6 +187,59 @@ func TestRelay(t *testing.T) {
 	case <-canceled:
 	case <-time.After(time.Second):
 		t.Fatal("client cancellation did not propagate")
+	}
+}
+
+func TestEdgeAdmissionBeforeUpload(t *testing.T) {
+	var calls, continued atomic.Int32
+	var edge, origin counters
+	payload := strings.Repeat("fixture", 6000)
+	app := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		b, err := io.ReadAll(r.Body)
+		if err != nil || string(b) != payload || r.Header.Get(admissionHeader) != "" || r.Header.Get("Expect") != "" {
+			t.Error("wrong payload or internal handshake leaked upstream")
+		}
+		w.Header().Set(admissionHeader, "full")
+		w.WriteHeader(http.StatusServiceUnavailable)
+	}))
+	defer app.Close()
+	mid := httptest.NewTLSServer(relay(site, app.Listener.Addr().String(), false, app.Client().Transport, &origin))
+	defer mid.Close()
+	server := httptest.NewTLSServer(relay(site, mid.Listener.Addr().String(), true, mid.Client().Transport, &edge))
+	defer server.Close()
+	tr := server.Client().Transport.(*http.Transport).Clone()
+	tr.ExpectContinueTimeout = 2 * time.Second
+	defer tr.CloseIdleConnections()
+	send := func() *http.Response {
+		t.Helper()
+		trace := &httptrace.ClientTrace{Got100Continue: func() { continued.Add(1) }}
+		ctx := httptrace.WithClientTrace(t.Context(), trace)
+		r, _ := http.NewRequestWithContext(ctx, "POST", server.URL+"/v1/responses", strings.NewReader(payload))
+		r.Host = site
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set("Expect", "100-continue")
+		r.Header.Set(admissionHeader, "check")
+		res, err := tr.RoundTrip(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		if res.StatusCode != 503 {
+			t.Fatalf("unexpected status %d", res.StatusCode)
+		}
+		return res
+	}
+	for edge.gate.enter() {
+	}
+	full := send()
+	if !full.Close || full.Header.Get(admissionHeader) != "full" || continued.Load() != 0 || calls.Load() != 0 {
+		t.Fatal("full edge did not decline before accepting the upload")
+	}
+	edge.gate.leave()
+	busy := send()
+	if busy.Header.Get(admissionHeader) != "" || continued.Load() != 1 || calls.Load() != 1 || edge.encoded.Load() != 1 {
+		t.Fatal("application 503 confused with early admission rejection")
 	}
 }
 

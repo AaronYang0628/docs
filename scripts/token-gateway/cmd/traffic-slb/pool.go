@@ -12,6 +12,7 @@ const (
 	freshness = 35 * time.Second
 	queueTime = 200 * time.Millisecond
 	queueSize = 32
+	maxSkew   = 0.10 // percentage-point gap on the 0–1 pressure scale
 )
 
 // The state feed is numeric only. Changing a destination or membership
@@ -35,11 +36,13 @@ type node struct {
 	id string
 	sample
 	readyUntil time.Time
+	busyUntil  time.Time
 	inflight   int
 	external   int
 	credit     float64
 	requests   uint64
 	backend503 uint64
+	diverted   uint64
 	failures   uint64
 }
 
@@ -117,36 +120,33 @@ func (p *pool) health(n *node, ok bool, now time.Time) {
 	p.notify()
 }
 
-// Called with the pool locked. Smooth weighted round robin at equal load;
-// shrink a busy member's share using both outstanding work and measured
-// egress. A hot backend is a last resort, never a reason to exceed its cap.
+// Called with the pool locked. Balance pressure first. Weights only choose
+// between workers with comparable headroom, never force traffic onto a hot one.
 func (p *pool) pick(now time.Time) *node {
 	if !fresh(p.at, now) {
 		return nil
 	}
-	var scores [10]float64
-	var hot [10]bool
-	cool := false
+	var pressure [10]float64
+	lowest := 1.0
 	for i, n := range p.nodes {
 		used := n.inflight + n.external
-		if n.Weight == 0 || !fresh(n.At, now) || !now.Before(n.readyUntil) || used >= n.Limit {
-			n.credit = 0
+		if n.Weight == 0 || !fresh(n.At, now) || !now.Before(n.readyUntil) || now.Before(n.busyUntil) || used >= n.Limit {
+			pressure[i] = 2 // unavailable, outside the normalized range
 			continue
 		}
-		pressure := max(float64(used)/float64(n.Limit), float64(n.TxKbps)/float64(n.BudgetKbps))
-		hot[i] = pressure >= 0.85
-		cool = cool || !hot[i]
-		scores[i] = float64(n.Weight) * max(0.05, 1-pressure)
+		pressure[i] = min(1.0, max(float64(used)/float64(n.Limit), float64(n.TxKbps)/float64(n.BudgetKbps)))
+		lowest = min(lowest, pressure[i])
 	}
 	var chosen *node
 	total := 0.0
 	for i, n := range p.nodes {
-		if scores[i] == 0 || (cool && hot[i]) {
+		if pressure[i] > lowest+maxSkew || (lowest < 0.85 && pressure[i] >= 0.85) {
 			n.credit = 0
 			continue
 		}
-		total += scores[i]
-		n.credit += scores[i]
+		score := float64(n.Weight) * max(0.05, 1-pressure[i])
+		total += score
+		n.credit += score
 		if chosen == nil || n.credit > chosen.credit {
 			chosen = n
 		}
@@ -154,13 +154,11 @@ func (p *pool) pick(now time.Time) *node {
 	if chosen != nil {
 		chosen.credit -= total
 		chosen.inflight++
-		chosen.requests++
 	}
 	return chosen
 }
 
-// Wait only before the first upstream attempt. No request body is buffered,
-// replayed or reassigned, including when the selected backend returns 503.
+// Wait only before the first attempt. Never queue a second time.
 func (p *pool) acquire(ctx context.Context) *node {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -205,6 +203,21 @@ func (p *pool) acquire(ctx context.Context) *node {
 			}
 		}
 	}
+}
+
+// A second front may have filled the last slot since the load sample.
+// Avoid sending the rest of this burst to the same full worker.
+func (p *pool) divert(full *node) *node {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	now := time.Now()
+	full.busyUntil = now.Add(queueTime)
+	next := p.pick(now)
+	if next != nil {
+		full.inflight--
+		full.diverted++
+	}
+	return next
 }
 
 func (p *pool) release(n *node) {

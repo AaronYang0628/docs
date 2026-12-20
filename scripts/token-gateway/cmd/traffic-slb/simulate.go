@@ -26,6 +26,7 @@ func simulate(out io.Writer) {
 	}{
 		{"serial", 90, 0, 0, 5, true},
 		{"burst", 36, 0, 0, 5, false},
+		{"skew", 16, 18, 0, 5, false},
 		{"full", 12, 24, 0, 5, false},
 		{"hot", 12, 0, 2850, 5, false},
 		{"drain", 36, 0, 0, 0, false},

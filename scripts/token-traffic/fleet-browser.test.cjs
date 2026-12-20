@@ -21,9 +21,12 @@ async function exercise(count) {
         assert(document.querySelectorAll("#sliders input").length === count - 1, "sliders");
         assert(el("capacity-plan").textContent.includes("115 承压"), "capacity plan");
         if (count === 3) {
-            assert(document.querySelectorAll("#slb-demo details").length === 6, "SLB cases");
+            assert(document.querySelectorAll("#slb-demo details").length === 7, "SLB cases");
             const split = [...document.querySelectorAll("#slb-demo details[open] b")].map(n => n.textContent);
             assert(split.join(",") === "12,17,19,0", "SLB skew");
+            const skew = [...document.querySelectorAll("#slb-demo details")].find(d => d.textContent.includes("18/24"));
+            skew.querySelector("summary").click();
+            assert(skew.open && skew.textContent.includes("120 占用 16/24") && skew.textContent.includes("8.3 个百分点"), "pressure gap");
         }
         assert(document.documentElement.scrollWidth <= innerWidth, "overflow");
         const id = count === 3 ? "120" : "e10";

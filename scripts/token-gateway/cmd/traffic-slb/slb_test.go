@@ -55,11 +55,13 @@ func TestMembershipAndLocalOnlyRoutes(t *testing.T) {
 
 func TestPressureHealthDrainAndGeneration(t *testing.T) {
 	p, s := fixture(t)
+	counts := map[string]int{}
 	for range 90 {
 		n := p.acquire(t.Context())
+		counts[n.id]++
 		p.release(n)
 	}
-	if p.nodes[0].requests != 40 || p.nodes[1].requests != 50 {
+	if counts["115"] != 40 || counts["120"] != 50 {
 		t.Fatal("wrong serial request weights")
 	}
 	update := func(id string, active, kbps, weight int) {
@@ -107,6 +109,38 @@ func TestPressureHealthDrainAndGeneration(t *testing.T) {
 	}
 	if p.pick(time.Now().Add(time.Minute)) != nil {
 		t.Fatal("expired telemetry used")
+	}
+}
+
+func TestPreferSpareCapacityBeforeWeights(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		active, tx int
+	}{
+		{"concurrency", 18, 0},
+		{"bandwidth", 0, 2250},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p, s := fixture(t)
+			s.At++
+			s.Nodes["115"] = sample{At: s.At, Limit: 24, BudgetKbps: 3000, Weight: 90, Active: tc.active, TxKbps: tc.tx}
+			s.Nodes["120"] = sample{At: s.At, Limit: 24, BudgetKbps: 3000, Weight: 10}
+			if err := p.update(s, time.Now()); err != nil {
+				t.Fatal(err)
+			}
+			// 75% versus idle: even a 9:1 preference must not add work to
+			// 115 while 120 can absorb it. Hold all streams between samples.
+			for range 16 {
+				p.acquire(t.Context())
+			}
+			if p.nodes[0].inflight != 0 || p.nodes[1].inflight != 16 {
+				t.Fatalf("new work 115=%d, 120=%d", p.nodes[0].inflight, p.nodes[1].inflight)
+			}
+			// 75% versus 66.7%: the configured preference is useful again.
+			if got := p.acquire(t.Context()); got == nil || got.id != "115" {
+				t.Fatal("weight preference did not resume at similar pressure")
+			}
+		})
 	}
 }
 
@@ -191,6 +225,112 @@ func TestSingleHTTP2ConnectionHolds36IndependentStreams(t *testing.T) {
 	}
 }
 
+// Both fronts received the same (still fresh) sample and prefer 120. Neither
+// knows how many streams the other has started since that measurement.
+func TestTwoFrontsCompetingForOneIdleWorker(t *testing.T) {
+	const requests = 36
+	var delivered sync.Map
+	var full, duplicates atomic.Int32
+	hold := make(chan struct{})
+	worker := func(id string) *httptest.Server {
+		slots := make(chan struct{}, 24)
+		s := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			select {
+			case slots <- struct{}{}:
+				defer func() { <-slots }()
+			default:
+				full.Add(1)
+				w.Header().Set("Connection", "close")
+				w.Header().Set("X-Relay-Admission", "full")
+				http.Error(w, "relay busy", 503)
+				return
+			}
+			b, err := io.ReadAll(r.Body)
+			if err != nil || string(b) != r.URL.RawQuery || r.Header.Get("Authorization") != "Bearer fixture" {
+				t.Error("incomplete or crossed request")
+			}
+			if _, exists := delivered.LoadOrStore(string(b), id); exists {
+				duplicates.Add(1)
+			}
+			w.Header().Set("Content-Type", "text/event-stream")
+			fmt.Fprintln(w, id)
+			w.(http.Flusher).Flush()
+			select {
+			case <-hold:
+			case <-r.Context().Done():
+			}
+		}))
+		t.Cleanup(s.Close)
+		return s
+	}
+	a, b := worker("115"), worker("120")
+	peers := map[string]string{"115": a.Listener.Addr().String(), "120": b.Listener.Addr().String()}
+	fronts := make([]*httptest.Server, 2)
+	var pools []*pool
+	for i := range fronts {
+		p, s := fixture(t)
+		pools = append(pools, p)
+		v := s.Nodes["115"]
+		s.At++
+		v.At, v.TxKbps = s.At, 2650
+		s.Nodes["115"] = v
+		if err := p.update(s, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+		tr := a.Client().Transport.(*http.Transport).Clone()
+		tr.ExpectContinueTimeout = time.Second
+		t.Cleanup(tr.CloseIdleConnections)
+		fronts[i] = httptest.NewServer(p.handler(publicHost, peers, tr))
+		t.Cleanup(fronts[i].Close)
+	}
+	defer close(hold)
+	ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
+	defer cancel()
+	results := make(chan string, requests)
+	for i := range requests {
+		go func() {
+			front := fronts[i%2]
+			id := fmt.Sprintf("id=%d", i)
+			req, _ := http.NewRequestWithContext(ctx, "POST", front.URL+"/v1/responses?"+id, strings.NewReader(id))
+			req.Host = publicHost
+			req.Header.Set("Authorization", "Bearer fixture")
+			res, err := front.Client().Do(req)
+			if err != nil {
+				results <- "transport error"
+				return
+			}
+			defer res.Body.Close()
+			if res.StatusCode != 200 {
+				results <- res.Status
+				return
+			}
+			line, _ := bufio.NewReader(res.Body).ReadString('\n')
+			results <- strings.TrimSpace(line)
+			io.Copy(io.Discard, res.Body)
+		}()
+	}
+	counts := map[string]int{}
+	for range requests {
+		counts[<-results]++
+	}
+	var assigned, diverted, rejected uint64
+	for _, p := range pools {
+		p.mu.Lock()
+		for _, n := range p.nodes {
+			assigned += n.requests
+			diverted += n.diverted
+			rejected += n.backend503
+		}
+		p.mu.Unlock()
+	}
+	if assigned != requests || diverted != uint64(full.Load()) || rejected != 0 {
+		t.Errorf("assigned=%d diverted=%d backend 503=%d", assigned, diverted, rejected)
+	}
+	if full.Load() == 0 || duplicates.Load() != 0 || counts["120"] != 24 || counts["115"] != 12 {
+		t.Fatalf("two-front split=%v, gate full=%d, duplicate payloads=%d", counts, full.Load(), duplicates.Load())
+	}
+}
+
 func TestBackend503AndLostResponseNeverReplay(t *testing.T) {
 	for _, drop := range []bool{false, true} {
 		p, _ := fixture(t)
@@ -201,6 +341,10 @@ func TestBackend503AndLostResponseNeverReplay(t *testing.T) {
 			if drop {
 				panic(http.ErrAbortHandler)
 			}
+			// Even a conflicting header cannot authorize a second upload
+			// once the first worker accepted/read the payload.
+			w.Header().Set("Connection", "close")
+			w.Header().Set(admissionHeader, "full")
 			http.Error(w, "upstream busy", 503)
 		}))
 		defer backend.Close()
@@ -211,7 +355,7 @@ func TestBackend503AndLostResponseNeverReplay(t *testing.T) {
 		r.Host = publicHost
 		r.Header.Set("Idempotency-Key", "fixture")
 		handler.ServeHTTP(w, r)
-		if calls.Load() != 1 || p.rejected != 0 || (drop && w.Code != 502) ||
+		if calls.Load() != 1 || p.rejected != 0 || w.Header().Get(admissionHeader) != "" || (drop && w.Code != 502) ||
 			(!drop && (w.Code != 503 || p.nodes[1].backend503 != 1 || w.Body.String() != "upstream busy\n")) {
 			t.Fatal("unexpected replay or error attribution")
 		}
