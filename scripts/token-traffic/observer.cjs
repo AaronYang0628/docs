@@ -8,7 +8,8 @@ const { readFileSync } = require("node:fs");
 const path = require("node:path");
 const { performance } = require("node:perf_hooks");
 const { guard } = require("./auth.cjs");
-const { configuration } = require("./configuration.cjs");
+const { configuration, lastValidation } = require("./configuration.cjs");
+const { preflight } = require("./control.cjs");
 
 const hostname = "token.72602.space";
 const authorities = ["dns15.hichina.com", "dns16.hichina.com"];
@@ -64,11 +65,13 @@ function handler(files, authorize = guard()) {
             res.writeHead(503).end();
             return;
         }
-        if (route === "/traffic" || route === "/traffic/lab") {
+        if (["/traffic/control", "/traffic/preview", "/traffic/apply"].includes(route)) {
+            await preflight(req, res, route);
+        } else if (route === "/traffic" || route === "/traffic/lab") {
             res.writeHead(308, { Location: route + "/" }).end();
         } else if (route === "/traffic/dns.json") {
-            const config = await configuration();
-            res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ hostname, history, config }));
+            const [config, validatedAt] = await Promise.all([configuration(), lastValidation()]);
+            res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ hostname, history, config, validatedAt }));
         } else if (files.has(route)) {
             const { type, body } = files.get(route);
             res.writeHead(200, { "Content-Type": type + "; charset=utf-8" }).end(body);

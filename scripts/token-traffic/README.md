@@ -14,6 +14,8 @@
 
 `uptime-traffic-alidns-snapshot.timer` 每两分钟生成 `/run/uptime-traffic/status.json`。部署前先按私有运维仓库 `services/uptime-traffic/README.md` 启用采集器。Pod 只读挂载专用目录，不要把凭据、日志或控制套接字放入该目录。`configuration.cjs` 仅允许已知字段进入页面；快照缺失、超过 6 分钟、错误或比例不一致时展示未知状态，不会触发任何调权。
 
+配比预检通过另一个目录下的 `/run/token-secondary-control/control.sock` 与主机校验器通信。`POST /traffic/preview` 需要有效会话、同源请求和专用请求头，只允许传入 `expected`（当前 115 占比）和 `secondaryPercent`（拟定占比）两个整数。服务端固定目标，拒绝透传自定义域名、记录 ID 或身份头。配置冲突返回 409，预检不可用返回 503。`POST /traffic/apply` 验收锁返回 423，不会向主机发送写入指令，不建立待执行任务。
+
 ## 离线演练
 
 直接在本地浏览器打开 `index.html`，无需安装依赖或启动服务。也可把样式和脚本打成单个 HTML，复制到自己的电脑后打开：
@@ -41,4 +43,4 @@ node --test scripts/token-traffic/*.test.cjs
 
 ## 上线边界
 
-生产写入需要另行实现管理端鉴权、服务端锁定、入口级请求计数、指定 IP 的端到端探测和最小权限的 DNS 操作。不能用浏览器状态或客户端传入的记录 ID 作为切流依据。测试专用 ECS 不承接生产流量。
+验收后首次生产调权必须单独授权。实际发布仍需独立的最小权限写入身份、已验证的双记录安全准备过程、端到端探测和可回滚的调权事务。浏览器预览与模拟器都不能作为放量依据。115 是候选机，原实验仍然隔离。

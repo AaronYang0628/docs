@@ -77,6 +77,17 @@ function guard(verify = kumaLogin) {
             res.writeHead(204, { "Set-Cookie": `${cookie}=${key}; ${attributes}; Max-Age=${ttl}` }).end();
             return false;
         }
+        if (req.method === "POST" && (route === "/traffic/preview" || route === "/traffic/apply")) {
+            if (!sessions.has(id)) {
+                res.writeHead(401).end();
+                return false;
+            }
+            if (req.headers.origin !== origin || req.headers["x-traffic-control"] !== "1") {
+                res.writeHead(403).end();
+                return false;
+            }
+            return true;
+        }
         if (req.method !== "GET" && req.method !== "HEAD") {
             res.writeHead(405, { Allow: "GET, HEAD" }).end();
             return false;

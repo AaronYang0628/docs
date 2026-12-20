@@ -54,6 +54,9 @@ spec:
             - name: dns-status
               mountPath: /run/uptime-traffic
               readOnly: true
+            - name: preflight
+              mountPath: /run/token-secondary-control
+              readOnly: true
       volumes:
         - name: traffic
           configMap:
@@ -61,6 +64,10 @@ spec:
         - name: dns-status
           hostPath:
             path: /run/uptime-traffic
+            type: Directory
+        - name: preflight
+          hostPath:
+            path: /run/token-secondary-control
             type: Directory
 ---
 apiVersion: v1

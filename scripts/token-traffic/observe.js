@@ -3,6 +3,51 @@
 const byId = id => document.getElementById(id);
 const time = at => new Date(at).toLocaleTimeString("zh-CN", { hour12: false });
 const summary = answers => answers.map(a => a.address).join("、") || "未收到应答";
+let expected = null;
+let previewing = false;
+
+function draft() {
+    const value = byId("slider").valueAsNumber;
+    byId("draft").textContent = `47 · ${100 - value}% / 115 · ${value}%`;
+    byId("preview-result").textContent = "";
+    byId("preview").disabled = previewing || expected === null;
+}
+
+async function preview() {
+    if (previewing || expected === null) return;
+    const payload = { expected, secondaryPercent: byId("slider").valueAsNumber };
+    previewing = true;
+    byId("preview").disabled = true;
+    const result = byId("preview-result");
+    result.textContent = "正在核对最新快照…";
+    try {
+        const response = await fetch("preview", {
+            method: "POST", credentials: "same-origin", mode: "same-origin", redirect: "error",
+            headers: { "Content-Type": "application/json", "X-Traffic-Control": "1" },
+            body: JSON.stringify(payload), signal: AbortSignal.timeout(5000),
+        });
+        if (response.status === 401) {
+            location.replace("/dashboard?traffic=dns");
+            return;
+        }
+        if (response.status === 409) {
+            result.textContent = "云端配置已变化，请刷新后重新预检。";
+            return;
+        }
+        const data = await response.json();
+        if (!response.ok || data.locked !== true) throw new Error("unavailable");
+        if (payload.expected !== expected || byId("slider").valueAsNumber !== data.secondaryPercent) {
+            result.textContent = "目标或快照已变化，请重新校验。";
+            return;
+        }
+        result.textContent = `配比已校验：47 占 ${data.primaryPercent}%，115 占 ${data.secondaryPercent}%。仅预览，未生效。`;
+    } catch {
+        result.textContent = "预检不可用，未更改解析。";
+    } finally {
+        previewing = false;
+        byId("preview").disabled = expected === null;
+    }
+}
 function text(tag, value) {
     const el = document.createElement(tag);
     el.textContent = value;
@@ -11,6 +56,11 @@ function text(tag, value) {
 
 function showConfiguration(config, latest) {
     const known = ["primary", "changed"].includes(config?.status);
+    const next = known && Number.isInteger(config.secondaryPercent) ? config.secondaryPercent : null;
+    if (expected !== next) {
+        expected = next;
+        draft();
+    }
     const primary = config?.status === "primary";
     const confirmed = latest?.results.length === 2 && latest.results.every(r =>
         r.answers.length === 1 && r.answers[0].address === "47.110.67.161" &&
@@ -31,7 +81,10 @@ function showConfiguration(config, latest) {
         primary && latest && !confirmed ? "权威 DNS 尚未全部确认 47 和 TTL，请检查下方应答。" : "";
 }
 
-function render({ history, config }) {
+function render({ history, config, validatedAt }) {
+    byId("last-validation").textContent = validatedAt ?
+        `最近一次限定来源 HTTPS 校验通过：${new Date(validatedAt).toLocaleString("zh-CN", { hour12: false })}。` :
+        "尚无定向 HTTPS 验收结果。";
     const latest = history.at(-1);
     showConfiguration(config, latest && Date.now() - latest.at <= 150000 ? latest : null);
     if (!latest || Date.now() - latest.at > 150000) throw new Error("no recent samples");
@@ -87,5 +140,8 @@ async function refresh() {
     }
 }
 byId("refresh").onclick = refresh;
+byId("slider").oninput = draft;
+byId("primary-only").onclick = () => { byId("slider").value = 0; draft(); };
+byId("preview").onclick = preview;
 refresh();
 setInterval(refresh, 30000);

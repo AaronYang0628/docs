@@ -30,7 +30,7 @@
       <p class="warn" id="drift" role="alert"></p>
       <hr>
       <div class="row">
-        <div><h3>手动调权未开放</h3><p>第二入口仍受测试环境限制。完成生产接入和验证前，系统不会自动切流。</p></div>
+        <div><h3>115 · 候选入口</h3><p id="last-validation">尚无定向 HTTPS 验收结果。</p><p>当前只能预检配比，不能发布。已生效的配置以上方 AliDNS 结果为准。</p></div>
         <a class="lab-link" href="lab/">进入分流演练 →</a>
       </div>
     </section>
@@ -48,11 +48,14 @@
         <p>样本比例不代表配置权重或 API 请求量。当前未接入业务请求计数器。</p>
       </section>
       <section>
-        <h2>上线检查</h2>
-        <p id="reason">云端配置来自主机上的只读采集器。权威 DNS 应答来自独立的定时查询。</p>
-        <div class="row"><h3>解析一致性</h3><strong id="consistency">—</strong></div>
+        <div class="row"><h2>手动配比预检</h2><strong class="badge locked" id="control-state">发布已锁定</strong></div>
+        <p id="reason">目标为 DNS 应答比例。预检会与当前配置比对，不写入 DNS，也不排队执行。</p>
+        <label for="slider" class="row">拟定比例 <b id="draft">47 · 95% / 115 · 5%</b></label>
+        <input id="slider" type="range" min="0" max="100" value="5" step="1" aria-label="拟定的 115 解析占比">
+        <div class="pair"><button id="primary-only">预选全切 47</button><button class="primary" id="preview" disabled>校验配比</button></div>
+        <p id="preview-result" role="status" aria-live="polite"></p>
         <hr>
-        <p>分流演练使用独立的模拟数据。手动锁定、故障注入和恢复操作均不会修改线上配置。</p>
+        <div class="row"><h3>解析一致性</h3><strong id="consistency">—</strong></div>
       </section>
     </div>
     <section>
