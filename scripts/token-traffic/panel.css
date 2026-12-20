@@ -135,6 +135,18 @@ hr { border: 0; border-top: 1px solid var(--border); margin: 22px 0; }
 #metric-warning:not(:empty) { padding-top: 12px; }
 #live details { border-top: 1px solid var(--border); margin: 14px 0 10px; padding-top: 12px; }
 #live summary { cursor: pointer; font-weight: 600; }
+#live #failures { margin: 14px 0; padding: 10px 14px; background: #f5f8fb; border: 1px solid var(--border); border-radius: 10px; scroll-margin-top: 14px; }
+#incident-summary { margin-left: 8px; font-size: 13px; font-weight: 500; }
+.incident-tools { margin: 12px 0 4px; }
+.incident-tools select, #incident-more { padding: 5px 8px; font-size: 13px; }
+#incident-list { max-height: 300px; margin: 10px 0; }
+#incident-list li { align-items: baseline; gap: 8px 18px; flex-wrap: wrap; }
+#incident-list time { white-space: nowrap; }
+#incident-list strong, #incident-list small { display: block; }
+#incident-more { margin-bottom: 10px; }
+@media (max-width: 600px) {
+  #incident-summary { display: block; margin: 4px 0 0; }
+}
 .metrics-note { font-size: 13px; }
 .warn { color: var(--warn); }
 ol { padding: 0; margin-top: 14px; list-style: none; max-height: 230px; overflow-y: auto; }

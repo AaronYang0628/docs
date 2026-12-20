@@ -10,7 +10,7 @@ const { performance } = require("node:perf_hooks");
 const { guard } = require("./auth.cjs");
 const { configuration, lastValidation } = require("./configuration.cjs");
 const { preflight, administer } = require("./control.cjs");
-const { load } = require("./load.cjs");
+const { load, incidents } = require("./load.cjs");
 
 const hostname = "token.72602.space";
 const authorities = ["dns15.hichina.com", "dns16.hichina.com"];
@@ -76,6 +76,8 @@ function handler(files, authorize = guard()) {
         } else if (route === "/traffic/load.json" || route === "/traffic/primary-load.json") {
             const metrics = await load(route === "/traffic/primary-load.json");
             res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(metrics));
+        } else if (route === "/traffic/incidents.json") {
+            res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(await incidents()));
         } else if (route === "/traffic/dns.json") {
             const [config, validatedAt] = await Promise.all([configuration(), lastValidation()]);
             res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ hostname, history, config, validatedAt }));

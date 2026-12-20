@@ -23,7 +23,7 @@ function app(verify, operator) {
 
 test("anonymous and unrecognized sessions never receive HTML, assets or DNS samples", async () => {
     const request = app(() => assert.fail("no Kuma login for ordinary GET"));
-    for (const url of [...files.keys(), "/traffic", "/traffic/lab", "/traffic/dns.json", "/traffic/load.json", "/traffic/primary-load.json", "/traffic/control", "/traffic/preview", "/traffic/apply", "/traffic/limit", "/traffic/rollout"]) {
+    for (const url of [...files.keys(), "/traffic", "/traffic/lab", "/traffic/dns.json", "/traffic/load.json", "/traffic/incidents.json", "/traffic/primary-load.json", "/traffic/control", "/traffic/preview", "/traffic/apply", "/traffic/limit", "/traffic/rollout"]) {
         for (const method of ["GET", "HEAD"]) {
             const res = await request(url + "?test=1", method, { cookie: "__Host-uptime-traffic=unknown" });
             assert.equal(res.status, ["/traffic", "/traffic/", "/traffic/lab", "/traffic/lab/"].includes(url) ? 302 : 401);
@@ -78,7 +78,7 @@ test("verified session covers all routes, expires, and can be explicitly revoked
         assert.equal((await request(url, "POST", { ...auth, origin: "https://example.org", "x-traffic-control": "1" })).status, 403);
     }
     assert.equal((await request("/traffic/apply", "POST", { ...auth, origin, "x-traffic-control": "1" })).status, 423);
-    for (const url of [...files.keys(), "/traffic/dns.json", "/traffic/load.json", "/traffic/primary-load.json"]) {
+    for (const url of [...files.keys(), "/traffic/dns.json", "/traffic/load.json", "/traffic/incidents.json", "/traffic/primary-load.json"]) {
         assert.equal((await request(url, "GET", auth)).status, 200);
         assert.equal((await request(url, "POST", auth)).status, 405);
     }

@@ -25,6 +25,18 @@
         if (Object.hasOwn(endpoints, saved)) view = saved;
     } catch { /* storage may be disabled */ }
     const hosts = {};
+    const incidents = find("failures");
+    const incidentFilter = find("incident-filter");
+    const incidentTime = new Intl.DateTimeFormat("zh-CN", {
+        timeZone: "Asia/Shanghai", month: "2-digit", day: "2-digit",
+        hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false,
+    });
+    const incidentTypes = [
+        ["forward", "入口转发失败"], ["forward", "回源转发失败"],
+        ["busy", "入口并发拒绝 503"], ["busy", "回源并发拒绝 503"],
+        ["upstream", "上游 HTTP 5xx"], ["decode", "回源解压校验失败"],
+    ];
+    let incidentData = null, incidentLimit = 30;
     let busy = false;
     let setting = null, writing = false, pending = null;
     const select = find("limit-select");
@@ -42,6 +54,73 @@
         value.append(make("span", ` / ${rate(outboundMbps[id])}`, "bandwidth-cap"));
         value.title = "网卡实时出站 / 公网标称带宽";
         return value;
+    }
+
+    function showIncidents() {
+        const list = find("incident-list");
+        const summary = find("incident-summary");
+        const more = find("incident-more");
+        const period = find("incident-period");
+        const coverage = find("incident-coverage");
+        const data = incidentData;
+        list.replaceChildren();
+        more.hidden = true;
+        summary.className = "warn";
+        period.textContent = coverage.textContent = "";
+        if (!data) {
+            summary.textContent = "记录不可用，请刷新";
+            return;
+        }
+        const errors = data.events.filter(row => row.slice(3).some(n => n > 0)).reverse();
+        const gaps = data.events.filter(row => row.slice(3).includes(null)).reverse();
+        const stale = data.status === "stale";
+        const stamp = at => incidentTime.format(at);
+        summary.className = stale ? "warn" : errors.length ? "fault" : "";
+        summary.textContent = (stale ? "采集超时 · " : "") + (errors.length ?
+            `${errors.length} 个异常区间 · 最近 ${stamp(errors[0][0])}` : "已采样区间未记录异常");
+        period.textContent = `北京时间 ${stamp(data.since)} — ${stamp(data.at)}`;
+        coverage.textContent = `最多保留 24 小时 · ${gaps.length} 个采样缺口` +
+            (gaps.length ? "（缺失或重启期间不按零次计算）" : "") + (stale ? " · 仅显示历史记录" : "");
+        const type = incidentFilter.value;
+        const rows = type === "gap" ? gaps : errors.filter(row =>
+            type === "all" || incidentTypes.some(([kind], i) => kind === type && row[3 + i] > 0));
+        for (const [at, requests, encoded, ...counts] of rows.slice(0, incidentLimit)) {
+            const li = make("li", "");
+            const when = make("time", stamp(at));
+            when.dateTime = new Date(at).toISOString();
+            const detail = make("div", "");
+            const messages = counts.flatMap((n, i) => n > 0 ? [`${incidentTypes[i][1]} ${number(n)} 次`] : []);
+            if (messages.length) detail.append(make("strong", messages.join(" · "), "fault"));
+            if (counts.includes(null)) detail.append(make("strong", "部分或全部计数缺失", "warn"));
+            detail.append(make("small", `同期接收 ${number(requests)} · 压缩完成 ${number(encoded)}`));
+            li.append(when, detail);
+            list.append(li);
+        }
+        if (!rows.length) list.append(make("li", type === "gap" ? "未检测到采样缺口。" : "已采集的记录中没有符合条件的异常。"));
+        more.hidden = rows.length <= incidentLimit;
+    }
+
+    async function readIncidents() {
+        try {
+            const r = await fetch("incidents.json", { cache: "no-store", credentials: "same-origin",
+                redirect: "error", signal: AbortSignal.timeout(6000) });
+            if (r.status === 401) { location.replace("/dashboard?traffic=dns"); return; }
+            if (!r.ok) throw new Error();
+            const data = await r.json();
+            incidentData = ["ok", "stale"].includes(data.status) && Array.isArray(data.events) ? data : null;
+        } catch {
+            incidentData = null;
+        }
+        showIncidents();
+    }
+    incidentFilter.onchange = () => { incidentLimit = 30; showIncidents(); };
+    find("incident-more").onclick = () => { incidentLimit += 30; showIncidents(); };
+    function focusIncidents() {
+        if (location.hash !== "#failures") return;
+        if (view === "47") view = "115";
+        incidents.open = true;
+        render();
+        incidents.scrollIntoView({ block: "start" });
     }
 
     function line(history, index, start, range, ceiling) {
@@ -344,6 +423,7 @@
     function render() {
         for (const button of tabs) button.setAttribute("aria-pressed", String(button.dataset.view === view));
         const both = view === "compare";
+        incidents.hidden = view === "47";
         find("comparison").hidden = !both;
         find("metric-body").hidden = both || !hosts[view];
         const visible = both ? Object.keys(endpoints) : [view];
@@ -376,7 +456,7 @@
     async function refreshLoad() {
         if (busy || document.hidden) return;
         busy = true;
-        await Promise.all([...Object.entries(endpoints).map(([id, url]) => read(id, url)), readLimit()]);
+        await Promise.all([...Object.entries(endpoints).map(([id, url]) => read(id, url)), readLimit(), readIncidents()]);
         busy = false;
         render();
     }
@@ -388,5 +468,7 @@
     };
     find("compare-window").onchange = compare;
     find("refresh").addEventListener("click", refreshLoad);
+    window.addEventListener("hashchange", focusIncidents);
+    focusIncidents();
     refreshLoad();
 })();

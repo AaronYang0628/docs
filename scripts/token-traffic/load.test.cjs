@@ -1,8 +1,21 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { summarize } = require("./load.cjs");
+const { summarize, projectIncidents } = require("./load.cjs");
 
 const at = 1800000000000;
+test("incident retention separates two hop errors, missing samples and expiry; reject extra fields", () => {
+    const old = [at - 86400000, 1, 1, 1, 0, 0, 0, 0, 0];
+    const pair = [at - 7200000, 3, 1, 1, 1, 0, 0, 0, 0];
+    const gap = [at, 0, 0, 0, null, 0, null, null, null];
+    const snapshot = { since: old[0], at, events: [old, pair, gap], extra: "private" };
+    assert.deepEqual(projectIncidents(snapshot, at + 40000), {
+        status: "stale", since: old[0] + 40000, at, events: [pair, gap],
+    });
+    for (const events of [[pair, pair], [gap, pair], [[...pair, "raw"]], [[at, 1, 0, -1, 0, 0, 0, 0, 0]]]) {
+        assert.throws(() => projectIncidents({ ...snapshot, events }, at));
+    }
+    assert.equal(projectIncidents(snapshot, at + 86400001).status, "unavailable");
+});
 function fixture() {
     return {
         at, cores: 2, total: 1800, swap: 0, swapTotal: 4000, pressure: 0, tcp: 2, load: [0.25, 0.2, 0.1],

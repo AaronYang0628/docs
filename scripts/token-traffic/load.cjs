@@ -73,4 +73,33 @@ async function load(primary = false) {
     }
 }
 
-module.exports = { load, summarize };
+// Independent of the 1h chart and of the last 30 normal activity rows.
+// [at, accepted, encoded, edgeError, originError, edgeBusy, originBusy, 5xx, invalid]
+function projectIncidents(data, now = Date.now()) {
+    const { since, at, events } = data;
+    if (!Number.isSafeInteger(at) || !Number.isSafeInteger(since) || since <= 0 ||
+        at > now + 5000 || since > at || at - since > 86_400_000 ||
+        !Array.isArray(events) || events.length > 9000) throw new Error("invalid incident window");
+    const cutoff = Math.max(since, now - 86_400_000);
+    if (at < cutoff) return { status: "unavailable" };
+    let previous = since - 1;
+    const rows = [];
+    for (const row of events) {
+        if (!Array.isArray(row) || row.length !== 9 || !Number.isSafeInteger(row[0]) ||
+            row[0] <= previous || row[0] > at ||
+            row.some(n => n !== null && (!Number.isSafeInteger(n) || n < 0))) throw new Error("invalid incident");
+        previous = row[0];
+        if (row[0] >= cutoff && row.slice(3).some(n => n !== 0)) rows.push(row);
+    }
+    return { status: now - at > 35000 ? "stale" : "ok", since: cutoff, at, events: rows };
+}
+
+async function incidents() {
+    try {
+        return projectIncidents(JSON.parse(await readFile("/run/uptime-traffic/secondary-incidents.json", "utf8")));
+    } catch {
+        return { status: "unavailable" };
+    }
+}
+
+module.exports = { load, summarize, incidents, projectIncidents };

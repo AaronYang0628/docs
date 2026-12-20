@@ -38,6 +38,24 @@
         <div class="tools"><small id="metric-time"></small><strong class="badge" id="metric-state">加载中</strong></div>
       </div>
       <p id="metric-warning" class="warn" role="status"></p>
+      <details id="failures">
+        <summary>115 · 异常记录 <span id="incident-summary">正在读取…</span></summary>
+        <div class="row incident-tools">
+          <small id="incident-period"></small>
+          <select id="incident-filter" aria-label="筛选异常记录">
+            <option value="all">全部异常</option>
+            <option value="forward">转发失败</option>
+            <option value="decode">解压校验失败</option>
+            <option value="busy">并发拒绝 503</option>
+            <option value="upstream">上游 5xx</option>
+            <option value="gap">采样缺口</option>
+          </select>
+        </div>
+        <p id="incident-coverage" class="metrics-note"></p>
+        <ol id="incident-list" aria-label="115 异常区间，最新在前"></ol>
+        <button id="incident-more" hidden>加载更多</button>
+        <p class="metrics-note">按约 10 秒汇总，显示区间结束时间。两端可能记录同一请求；接收和压缩次数是同期总量，不能定位到某个请求。入口压缩失败暂无独立计数。</p>
+      </details>
       <div id="comparison">
         <div class="compare-cards">
           <div class="compare-card" id="host-47"></div>
