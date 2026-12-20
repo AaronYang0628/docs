@@ -1,8 +1,26 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { summarize, projectIncidents } = require("./load.cjs");
+const { summarize, projectIncidents, candidateMatches } = require("./load.cjs");
 
 const at = 1800000000000;
+test("candidate IDs require a matching interval, status and protocol; never show HTTP 400", () => {
+    const events = [[at, 3, 2, 1, 1, 0, 0, 0, 0]];
+    const id = "0123456789abcdef".repeat(2);
+    const row = [at - 2500, "chat", 499, 1700, id, false];
+    const project = evidence => candidateMatches(events, { matches: { [at]: evidence, [at - 1]: row } });
+    assert.deepEqual(project(row), { [at]: {
+        at: at - 2500, protocol: "chat", status: 499, ms: 1700, id, hasStatus: false,
+    } });
+    assert.deepEqual(project("multiple"), { [at]: "multiple" });
+    for (const [index, value] of [[0, at - 10000], [0, at + 1], [1, "arbitrary"], [2, 400],
+        [2, 503], [3, -1], [4, "not-an-id"], [5, "private"], [6, "private"]]) {
+        const changed = row.slice();
+        changed[index] = value;
+        assert.deepEqual(project(changed), {});
+    }
+    events[0][4] = 0;
+    assert.deepEqual(project(row), {});
+});
 test("incident retention separates two hop errors, missing samples and expiry; reject extra fields", () => {
     const old = [at - 86400000, 1, 1, 1, 0, 0, 0, 0, 0];
     const pair = [at - 7200000, 3, 1, 1, 1, 0, 0, 0, 0];

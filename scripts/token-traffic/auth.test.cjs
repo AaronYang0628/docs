@@ -48,6 +48,24 @@ test("gateway and rollout writes require a verified pinned operator and same-ori
     }
 });
 
+test("only a verified operator session can request incident identifiers", async () => {
+    for (const admin of [false, true]) {
+        const authorize = guard(() => true, () => admin);
+        let cookie;
+        await authorize({ method: "POST", headers: login }, {
+            writeHead(code, headers) {
+                assert.equal(code, 204);
+                cookie = headers["Set-Cookie"].split(";")[0];
+                return this;
+            },
+            end() {},
+        }, "/traffic/session");
+        const req = { method: "GET", headers: { cookie, "x-traffic-admin": "1" } };
+        assert.equal(await authorize(req, {}, "/traffic/incidents.json"), true);
+        assert.equal(req.trafficAdmin, admin);
+    }
+});
+
 test("missing origin, invalid login and Kuma outage fail closed", async () => {
     for (const [verify, status] of [[() => false, 401], [() => null, 503], [() => { throw new Error(); }, 503]]) {
         const request = app(verify);

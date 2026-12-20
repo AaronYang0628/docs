@@ -94,12 +94,44 @@ function projectIncidents(data, now = Date.now()) {
     return { status: now - at > 35000 ? "stale" : "ok", since: cutoff, at, events: rows };
 }
 
-async function incidents() {
+// Only known routes and a single 32-hex request ID per matching window.
+// The shared controller cannot establish which ingress path delivered it.
+function candidateMatches(events, evidence) {
+    const matches = {};
+    for (const [end, , , , origin, , , upstream] of events) {
+        if (!origin && !upstream) continue;
+        const row = evidence?.matches?.[end];
+        if (["multiple", "none", "unconfirmed"].includes(row)) {
+            matches[end] = row;
+            continue;
+        }
+        if (!Array.isArray(row) || row.length !== 6) continue;
+        const [at, protocol, status, ms, id, hasStatus] = row;
+        if (!Number.isSafeInteger(at) || at > end || end - at >= 10000 ||
+            !["chat", "responses", "messages", "embeddings", "images", "gemini"].includes(protocol) ||
+            !Number.isInteger(status) || !(status === 499 && origin === 1 || status >= 500 && status < 600 && upstream === 1) ||
+            !Number.isSafeInteger(ms) || ms < 0 || ms > 99999999 ||
+            typeof id !== "string" || !/^[0-9a-f]{32}$/.test(id) || typeof hasStatus !== "boolean") continue;
+        matches[end] = { at, protocol, status, ms, id, hasStatus };
+    }
+    return matches;
+}
+
+async function incidents(admin = false) {
     try {
-        return projectIncidents(JSON.parse(await readFile("/run/uptime-traffic/secondary-incidents.json", "utf8")));
+        const result = projectIncidents(JSON.parse(await readFile("/run/uptime-traffic/secondary-incidents.json", "utf8")));
+        if (admin === true && result.events) {
+            try {
+                const data = JSON.parse(await readFile("/run/uptime-traffic/incident-evidence/candidates.json", "utf8"));
+                result.candidates = candidateMatches(result.events, data);
+            } catch {
+                result.candidates = null; // A reader outage must not hide gateway errors.
+            }
+        }
+        return result;
     } catch {
         return { status: "unavailable" };
     }
 }
 
-module.exports = { load, summarize, incidents, projectIncidents };
+module.exports = { load, summarize, incidents, projectIncidents, candidateMatches };

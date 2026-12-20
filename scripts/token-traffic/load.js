@@ -56,6 +56,50 @@
         return value;
     }
 
+    const protocols = {
+        chat: "Chat Completions", responses: "Responses", messages: "Messages",
+        embeddings: "Embeddings", images: "Images", gemini: "Gemini",
+    };
+    function showCandidate(detail, at, counts) {
+        const [edge, origin, , , upstream] = counts;
+        if (!edge && !origin && !upstream) return;
+        if (!origin && !upstream) {
+            detail.append(make("small", "仅入口记录异常，无法定位请求 ID 或模型。"));
+            return;
+        }
+        const matches = incidentData.candidates;
+        if (matches === undefined) return;
+        const candidate = matches?.[at];
+        if (!candidate || typeof candidate !== "object") {
+            const state = { multiple: "同区间有多个候选", none: "未找到匹配异常", unconfirmed: "无法唯一关联" };
+            const note = state[candidate] ?? (matches === null ? "关联数据不可用" : "等待关联或缺少日志");
+            detail.append(make("small", `${note} · 请求 ID、协议和模型未确认`));
+            return;
+        }
+        const c = candidate;
+        const info = make("div", "", "incident-candidate");
+        info.append(make("small", `Ingress 候选 · ${incidentTime.format(c.at)} · ${protocols[c.protocol]} · HTTP/1.1 · 模型未确认`));
+        const factor = c.status === 499 ?
+            (c.hasStatus ? "下游连接提前关闭" : "未收到上游状态码时下游连接已关闭，断开方未确认") :
+            "服务端错误，具体原因未确认";
+        info.append(make("small", `HTTP ${c.status} · ${(c.ms / 1000).toFixed(3)} 秒 · ${factor}`));
+        const line = make("div", "", "incident-id");
+        const code = make("code", c.id);
+        const copy = make("button", "复制 ID");
+        copy.onclick = async () => {
+            try {
+                await navigator.clipboard.writeText(c.id);
+                copy.textContent = "已复制";
+            } catch {
+                window.getSelection().selectAllChildren(code);
+                copy.textContent = "请手动复制";
+            }
+        };
+        line.append(make("small", "候选请求 ID"), code, copy);
+        info.append(line);
+        detail.append(info);
+    }
+
     function showIncidents() {
         const list = find("incident-list");
         const summary = find("incident-summary");
@@ -93,6 +137,7 @@
             if (messages.length) detail.append(make("strong", messages.join(" · "), "fault"));
             if (counts.includes(null)) detail.append(make("strong", "部分或全部计数缺失", "warn"));
             detail.append(make("small", `同期接收 ${number(requests)} · 压缩完成 ${number(encoded)}`));
+            showCandidate(detail, at, counts);
             li.append(when, detail);
             list.append(li);
         }

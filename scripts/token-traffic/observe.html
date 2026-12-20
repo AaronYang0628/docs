@@ -54,7 +54,7 @@
         <p id="incident-coverage" class="metrics-note"></p>
         <ol id="incident-list" aria-label="115 异常区间，最新在前"></ol>
         <button id="incident-more" hidden>加载更多</button>
-        <p class="metrics-note">按约 10 秒汇总，显示区间结束时间。两端可能记录同一请求；接收和压缩次数是同期总量，不能定位到某个请求。入口压缩失败暂无独立计数。</p>
+        <p class="metrics-note">约 10 秒一个区间，两端可能记录同一请求。候选 ID 来自共享 Ingress 同期唯一匹配的异常，不能确认走了 115。忽略 HTTP 400，保留 499。入口压缩失败暂无独立计数。</p>
       </details>
       <div id="comparison">
         <div class="compare-cards">

@@ -111,7 +111,10 @@ function guard(verify = kumaLogin, operator = isOperator) {
             res.writeHead(405, { Allow: "GET, HEAD" }).end();
             return false;
         }
-        if (sessions.has(id)) return true;
+        if (sessions.has(id)) {
+            req.trafficAdmin = sessions.get(id).admin === true;
+            return true;
+        }
         if (["/traffic", "/traffic/", "/traffic/lab", "/traffic/lab/"].includes(route)) {
             const goto = route.startsWith("/traffic/lab") ? "lab" : "dns";
             res.writeHead(302, { Location: `/dashboard?traffic=${goto}` }).end();

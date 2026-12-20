@@ -139,10 +139,15 @@ hr { border: 0; border-top: 1px solid var(--border); margin: 22px 0; }
 #incident-summary { margin-left: 8px; font-size: 13px; font-weight: 500; }
 .incident-tools { margin: 12px 0 4px; }
 .incident-tools select, #incident-more { padding: 5px 8px; font-size: 13px; }
-#incident-list { max-height: 300px; margin: 10px 0; }
+#incident-list { max-height: 420px; margin: 10px 0; }
 #incident-list li { align-items: baseline; gap: 8px 18px; flex-wrap: wrap; }
+#incident-list li > div { min-width: 0; flex: 1 1 370px; }
 #incident-list time { white-space: nowrap; }
 #incident-list strong, #incident-list small { display: block; }
+.incident-candidate { padding: 8px 10px; margin-top: 6px; background: white; border-left: 3px solid #bfb5ec; }
+.incident-id { display: flex; align-items: center; flex-wrap: wrap; gap: 5px 10px; margin-top: 5px; }
+.incident-id code { overflow-wrap: anywhere; user-select: all; font-size: 13px; }
+.incident-id button { font-size: 12px; padding: 4px 8px; }
 #incident-more { margin-bottom: 10px; }
 @media (max-width: 600px) {
   #incident-summary { display: block; margin: 4px 0 0; }
