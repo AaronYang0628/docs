@@ -139,7 +139,7 @@
             if (!res.ok) throw new Error();
             setting = await res.json();
             pending = { limit, revision: setting.revision };
-            result.textContent = "已保存，等待两端回读…";
+            result.textContent = "已保存，等待两端回读。可稍后点击刷新核对。";
         } catch {
             result.textContent = "未确认修改结果，请刷新核对。";
             setting = null;
@@ -353,7 +353,7 @@
             if (warning) messages.push(`${id}：${warning}`);
         }
         put("warning", messages.join(" "));
-        put("time", both ? "每 10 秒刷新" : hosts[view] ? `采样于 ${clock(hosts[view].at)}` : "");
+        put("time", both ? "每 10 秒采集" : hosts[view] ? `采样于 ${clock(hosts[view].at)}` : "");
         put("state", both ? (messages.length ? "请检查" : "两台采集中") :
             hosts[view] ? memoryLabel(hosts[view]) : "数据不可用");
         find("metric-state").classList.toggle("locked", messages.length > 0);
@@ -388,7 +388,5 @@
     };
     find("compare-window").onchange = compare;
     find("refresh").addEventListener("click", refreshLoad);
-    document.addEventListener("visibilitychange", refreshLoad);
     refreshLoad();
-    setInterval(refreshLoad, 10000);
 })();

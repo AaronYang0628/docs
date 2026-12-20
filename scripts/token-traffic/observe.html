@@ -18,7 +18,14 @@
   <main class="wrap">
     <div class="row heading">
       <div><h1>token.72602.space</h1><p>入口负载每 10 秒采集，权威 DNS 每分钟采样。</p></div>
-        <div class="tools"><small id="asof"></small><button id="refresh">刷新</button></div>
+      <div class="tools refresh-tools">
+        <small id="asof"></small>
+        <label class="refresh-switch">
+          <input type="checkbox" role="switch" id="auto-refresh" checked>
+          自动刷新 60s
+        </label>
+        <button id="refresh">刷新</button>
+      </div>
     </div>
     <p id="notice" role="status">正在获取 DNS 样本…</p>
     <section id="live">

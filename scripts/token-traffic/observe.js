@@ -194,7 +194,7 @@ function render({ history, config, validatedAt }) {
     const addresses = new Set(latest.results.flatMap(r => r.answers.map(a => a.address)));
     const partial = latest.results.some(r => !r.answers.length);
     byId("notice").textContent = partial ? "部分或全部权威 DNS 未返回有效样本。" : "";
-    byId("asof").textContent = `采样于 ${time(latest.at)}`;
+    byId("asof").textContent = `DNS 采样于 ${time(latest.at)}`;
     byId("state").textContent = partial ? "数据不完整" : addresses.size === 1 ? "单地址" : "多地址";
     byId("addresses").textContent = [...addresses].join("、") || "—";
     const samples = history.flatMap(r => r.results);
@@ -249,9 +249,43 @@ async function refresh() {
         byId("refresh").disabled = false;
     }
 }
-byId("refresh").onclick = refresh;
+// Both panels listen to the same refresh button. Never reload the page:
+// keep the active tab, unsaved weight and open confirmation intact.
+const autoRefresh = byId("auto-refresh");
+const refreshKey = "uptime-traffic-auto-refresh";
+let refreshTimer;
+try {
+    autoRefresh.checked = localStorage.getItem(refreshKey) !== "off";
+} catch { /* Use the checked default when storage is unavailable. */ }
+
+function scheduleRefresh() {
+    clearTimeout(refreshTimer);
+    if (!autoRefresh.checked || document.hidden) return;
+    refreshTimer = setTimeout(() => {
+        if (byId("refresh").disabled) scheduleRefresh();
+        else byId("refresh").click();
+    }, 60000);
+}
+function resumeRefresh() {
+    if (autoRefresh.checked && !document.hidden && !byId("refresh").disabled) {
+        byId("refresh").click();
+    } else {
+        scheduleRefresh();
+    }
+}
+autoRefresh.onchange = () => {
+    try {
+        localStorage.setItem(refreshKey, autoRefresh.checked ? "on" : "off");
+    } catch { /* Keep the preference in this tab. */ }
+    resumeRefresh();
+};
+document.addEventListener("visibilitychange", resumeRefresh);
+byId("refresh").onclick = () => {
+    scheduleRefresh();
+    refresh();
+};
 slider.oninput = draft;
 for (const b of presets) b.onclick = () => { slider.value = b.dataset.percent; draft(); };
 byId("preview").onclick = preview;
 refresh();
-setInterval(refresh, 30000);
+scheduleRefresh();
