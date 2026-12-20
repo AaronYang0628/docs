@@ -71,8 +71,8 @@ function handler(files, authorize = guard()) {
             await preflight(req, res, route);
         } else if (route === "/traffic" || route === "/traffic/lab") {
             res.writeHead(308, { Location: route + "/" }).end();
-        } else if (route === "/traffic/load.json") {
-            const metrics = await load();
+        } else if (route === "/traffic/load.json" || route === "/traffic/primary-load.json") {
+            const metrics = await load(route === "/traffic/primary-load.json");
             res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(metrics));
         } else if (route === "/traffic/dns.json") {
             const [config, validatedAt] = await Promise.all([configuration(), lastValidation()]);

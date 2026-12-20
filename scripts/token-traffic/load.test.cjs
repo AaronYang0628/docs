@@ -39,3 +39,20 @@ test("detect host and cgroup pressure separately, suppress stale snapshots and u
     data.history.at(-1).cpu = "unknown";
     assert.throws(() => summarize(data, at));
 });
+
+test("47 uses HAProxy connection counts and unbounded memory, not HTTP or compression counters", () => {
+    const data = fixture();
+    delete data.direct;
+    data.edge.max = 0;
+    data.totals = { connections: 321, peakConnections: 43, bytesIn: 800, bytesOut: 600,
+        wgUp: 1, sshUp: 1, wgCurrent: 2, sshCurrent: 0, requests: 999 };
+    for (const point of data.history) Object.assign(point, { connections: 3, httpsIn: 100, httpsOut: 50 });
+    const result = summarize(data, at, true);
+    assert.equal(result.memoryState, "normal");
+    assert.deepEqual(result.interval, { connections: 18, complete: true });
+    assert.equal(result.latest.requests, undefined);
+    assert.equal(result.totals.requests, undefined);
+    assert.deepEqual(result.history.at(-1), [at, 3, 100, 50, 1200, 23, 3.2, 0.3, 0.2]);
+    assert.throws(() => summarize(data, at, false));
+    assert.throws(() => summarize(fixture(), at, true));
+});

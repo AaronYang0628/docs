@@ -18,7 +18,7 @@ function fields(item, keys, optional = []) {
     return result;
 }
 
-function summarize(data, now = Date.now()) {
+function summarize(data, now = Date.now(), primary = false) {
     if (!Number.isSafeInteger(data.at) || data.at > now + 5000 || now - data.at > 35000) {
         return { status: "stale" };
     }
@@ -27,33 +27,39 @@ function summarize(data, now = Date.now()) {
     const host = fields(data, ["at", "cores", "total", "swap", "swapTotal", "pressure", "tcp"]);
     const limits = ["current", "peak", "max", "killed"];
     const edge = fields(data.edge, limits);
-    const direct = fields(data.direct, limits);
-    const totals = fields(data.totals, ["requests", "encoded", "failures", "plain", "wire"]);
+    const direct = primary ? null : fields(data.direct, limits);
+    const totals = fields(data.totals, primary ?
+        ["connections", "peakConnections", "bytesIn", "bytesOut", "wgUp", "sshUp", "wgCurrent", "sshCurrent"] :
+        ["requests", "encoded", "failures", "plain", "wire"]);
+    const activity = primary ? ["connections", "httpsIn", "httpsOut"] : ["requests", "encoded", "failures"];
     const samples = data.history.map(p => fields(p, ["at", "available", "edge"],
-        ["requests", "encoded", "failures", "cpu", "rx", "tx"]));
-    if (!host.total || !edge.max || !direct.max || samples.at(-1).at !== host.at ||
+        [...activity, "cpu", "rx", "tx"]));
+    if (!host.total || (!primary && (!edge.max || !direct.max)) || samples.at(-1).at !== host.at ||
         samples.some((p, i) => p.available > host.total || p.cpu > 100 ||
             p.at < host.at - 3600000 || (i && p.at <= samples[i - 1].at))) throw new Error("invalid time series");
     const latest = samples.at(-1);
-    const ratio = Math.max(1 - latest.available / host.total, edge.current / edge.max, direct.current / direct.max);
+    // HAProxy can report memory.max=max (represented by zero, not a zero-byte limit).
+    const ratio = Math.max(1 - latest.available / host.total, edge.max ? edge.current / edge.max : 0,
+        direct ? direct.current / direct.max : 0);
     const pressure = ratio >= 0.9 || host.pressure >= 10 ? "high" :
         ratio >= 0.8 || host.pressure >= 1 ? "watch" : "normal";
     const recent = samples.filter(p => host.at - p.at < 60000);
-    const known = recent.filter(p => p.requests !== null);
+    const known = recent.filter(p => p[activity[0]] !== null);
     const interval = known.length ? {
-        requests: known.reduce((n, p) => n + p.requests, 0),
-        encoded: known.reduce((n, p) => n + p.encoded, 0),
+        ...Object.fromEntries(activity.slice(0, primary ? 1 : 2).map(key =>
+            [key, known.reduce((n, p) => n + p[key], 0)])),
         complete: known.length === recent.length && host.at - samples[0].at >= 60000,
     } : null;
     // Use compact tuples for the chart. Retain gaps rather than inventing zeros.
-    const history = samples.map(p => [p.at, p.requests, p.encoded, p.failures, p.available, p.edge, p.cpu]);
+    const history = samples.map(p => [p.at, ...activity.map(key => p[key]), p.available, p.edge, p.cpu, p.rx, p.tx]);
     return { status: "ok", ...host, load: Object.values(fields(data.load, [0, 1, 2])),
         edge, direct, totals, latest, memoryState: pressure, interval, history };
 }
 
-async function load() {
+async function load(primary = false) {
     try {
-        return summarize(JSON.parse(await readFile("/run/uptime-traffic/secondary-load.json", "utf8")));
+        const file = primary ? "primary-load.json" : "secondary-load.json";
+        return summarize(JSON.parse(await readFile(`/run/uptime-traffic/${file}`, "utf8")), Date.now(), primary);
     } catch {
         return { status: "unavailable" };
     }

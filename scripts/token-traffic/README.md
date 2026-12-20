@@ -4,11 +4,12 @@
 
 `/traffic/lab/` 与离线演练版共用代码。登录后的 Kuma 导航栏通过 `nav.js` 添加「Token 分流」链接。
 
-## 115 实时请求与负载
+## 47 / 115 实时负载
 
-登录后打开 `https://uptime.72602.space/traffic/#live`。面板每 10 秒刷新，最近一小时的折线和采样明细来自 `72602-minipc` 上的 `token-secondary-metrics.service`。部署方式见私有仓库 `services/token-secondary/metrics/README.md`。采集器使用已有 SSH 管理路径，只在 115 上以非特权用户读取回环指标、`/proc` 和两个候选服务的 cgroup。快照放在已挂载的 `/run/uptime-traffic/secondary-load.json`，面板进程仅能读取；`GET /traffic/load.json` 需要有效的 Kuma 面板会话。
+登录后打开 `https://uptime.72602.space/traffic/#live`。双机对比按实际时间对齐 CPU、可用内存及网卡出入站速率，支持 5、15、60 分钟。数据每 10 秒刷新；来源分别是 `72602-minipc` 上的 `token-primary-metrics.service` 和 `token-secondary-metrics.service`。两路快照和连接独立，故障时不拿另一台的结果补齐。部署方式见私有仓库 `services/token-secondary/metrics/README.md`。`GET /traffic/primary-load.json` 与 `GET /traffic/load.json` 都需要有效的 Kuma 面板会话。
 
-- 请求计数是网关接收量，包含健康检查、网页和模型接口，不记录 IP、请求头、内容和用户身份。转发失败计数不含上游 HTTP 错误或并发超限时网关直接返回的 503。压缩节省率仅针对已压缩的上传正文。
+- **47**：HAProxy `web_https` 是全站 443 TCP 前端。`conn_tot` 增量是新连接数，`scur` 是当前连接数；`web_https_backend` 的两个后端只表示默认回程。TLS 在集群终止，多个域名共用前端，不能据此计算 Sub2API 请求量、业务带宽或分流比例。
+- **115**：请求计数是网关接收量，包含健康检查、网页和模型接口，不记录 IP、请求头、内容和用户身份。转发失败计数不含上游 HTTP 错误或并发超限时网关直接返回的 503。压缩节省率仅针对已压缩的上传正文。
 - CPU、可用内存、Swap 和 eth0 吞吐量是整机指标。内存状态综合 `MemAvailable`、两个服务相对于其各自 cgroup 限额的占比和 10 秒内存等待（PSI）。占用达到 80% / 90% 或 PSI 达到 1% / 10% 时分别提示关注 / 紧张。提示只在面板显示。
 - 网关重启或采样中断时不跨重置计算增量。采集器重启后历史重新累计；超过 35 秒没有有效数据会标为不可用。TCP 连接数不等于模型并发数。
 

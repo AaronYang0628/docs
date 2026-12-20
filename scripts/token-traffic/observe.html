@@ -23,12 +23,42 @@
     <p id="notice" role="status">正在获取 DNS 样本…</p>
     <section id="live">
       <div class="row">
-        <h2>115 · 实时请求与负载</h2>
+        <div class="load-tabs" role="group" aria-label="负载视图">
+          <button data-view="compare" aria-pressed="true">双机对比</button>
+          <button data-view="47" aria-pressed="false">47 · 常规</button>
+          <button data-view="115" aria-pressed="false">115 · 压缩</button>
+        </div>
         <div class="tools"><small id="metric-time"></small><strong class="badge" id="metric-state">加载中</strong></div>
       </div>
       <p id="metric-warning" class="warn" role="status"></p>
+      <div id="comparison">
+        <div class="compare-cards">
+          <div class="compare-card" id="host-47"></div>
+          <div class="compare-card" id="host-115"></div>
+        </div>
+        <div class="row trend-title">
+          <h3>整机趋势 <small id="compare-range"></small></h3>
+          <div class="legend"><span class="a">● 47</span><span class="b">● 115</span>
+            <select id="compare-window" aria-label="对比时间范围">
+              <option value="5">近 5 分钟</option>
+              <option value="15" selected>近 15 分钟</option>
+              <option value="60">近 1 小时</option>
+            </select>
+          </div>
+        </div>
+        <div id="compare-plots" class="load-plots"></div>
+        <p class="metrics-note">整机指标包含机器上的所有服务。47 为共享 Web 入口，443 连接数不能换算成 Sub2API 请求量。请切换至单机页查看各自的入口指标。</p>
+      </div>
       <div id="metric-body" hidden>
-        <div class="load-grid">
+        <div class="row trend-title"><h2 id="metric-title"></h2></div>
+        <p id="metric-scope" class="metrics-note"></p>
+        <div class="load-grid" id="web-counters" hidden>
+          <div><small>近 1 分钟新建连接</small><b id="metric-connections"></b><small id="metric-new"></small></div>
+          <div><small>当前 443 连接</small><b id="metric-open"></b><small id="metric-peak"></small></div>
+          <div><small>Web 回程 · WireGuard</small><b id="metric-wg"></b><small id="metric-wg-current"></small></div>
+          <div><small>Web 回程 · SSH</small><b id="metric-ssh"></b><small id="metric-ssh-current"></small></div>
+        </div>
+        <div class="load-grid" id="relay-counters">
           <div><small>近 1 分钟请求</small><b id="metric-rpm"></b><small id="metric-last"></small></div>
           <div><small>网关累计接收</small><b id="metric-total"></b><small id="metric-tcp"></small></div>
           <div><small>累计压缩请求</small><b id="metric-zstd"></b><small id="metric-saving"></small></div>
@@ -36,22 +66,22 @@
         </div>
         <div class="load-grid">
           <div><small>整机可用内存</small><b id="metric-memory"></b><small id="metric-capacity"></small></div>
-          <div><small>压缩网关内存</small><b id="metric-edge"></b><small id="metric-edge-limit"></small></div>
+          <div><small id="metric-process"></small><b id="metric-edge"></b><small id="metric-edge-limit"></small></div>
           <div><small>整机 CPU 使用率</small><b id="metric-cpu"></b><small id="metric-load"></small></div>
           <div><small>整机公网出站</small><b id="metric-tx"></b><small id="metric-rx"></small></div>
         </div>
         <div class="row trend-title"><h3>最近一小时 · 网关活动</h3><small id="metric-range"></small></div>
         <div class="load-plots">
-          <div><small class="a" id="req-label"></small><svg viewBox="0 0 480 72" preserveAspectRatio="none" role="img" aria-label="各采样区间请求数"><path id="req-path" stroke="currentColor" stroke-width="2" fill="none"/></svg></div>
+          <div><small class="a" id="req-label"></small><svg viewBox="0 0 480 72" preserveAspectRatio="none" role="img" aria-labelledby="req-label"><path id="req-path" stroke="currentColor" stroke-width="2" fill="none"/></svg></div>
           <div><small class="b" id="mem-label"></small><svg viewBox="0 0 480 72" preserveAspectRatio="none" role="img" aria-label="网关内存占用"><path id="mem-path" stroke="currentColor" stroke-width="2" fill="none"/></svg></div>
         </div>
         <p id="metric-detail"></p>
         <p id="metric-bytes"></p>
-        <details>
-          <summary>最近的请求活动（按约 10 秒汇总）</summary>
+        <details id="metric-activity">
+          <summary id="metric-activity-title">最近的请求活动（按约 10 秒汇总）</summary>
           <ol id="metric-events"></ol>
         </details>
-        <p class="metrics-note">统计 115 业务网关接收的请求，包含网页、模型列表和健康检查，不区分用户。累计值从网关本次启动算起。TCP 连接数不等于并发请求数。网关最多同时处理 12 个请求，超出返回 503。</p>
+        <p class="metrics-note" id="metric-note"></p>
       </div>
     </section>
     <section>
@@ -79,7 +109,7 @@
         </div>
         <hr>
         <p id="missing"></p>
-        <p>DNS 样本比例不代表请求量。上方单独统计 115 的真实请求，未统计 47 的请求。</p>
+        <p>DNS 应答比例不代表业务请求量。47 仅有全站 443 连接数，无法据此计算两台机器的 Token 请求占比。</p>
       </section>
       <section>
         <div class="row"><h2>手动配比预检</h2><strong class="badge locked" id="control-state">发布已锁定</strong></div>
