@@ -12,6 +12,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"net/url"
 	"os"
 	"os/signal"
 	"strings"
@@ -58,6 +59,46 @@ func originTLS(roots *x509.CertPool) *tls.Config {
 	}
 }
 
+// The backup is eligible only before a connection exists. In particular a
+// TLS failure, lost response or mid-stream failure never starts a new POST.
+func linkTransport(peer, backup string, config *tls.Config) *http.Transport {
+	dialer := net.Dialer{Timeout: 3 * time.Second}
+	return &http.Transport{
+		TLSClientConfig:    config,
+		DisableCompression: true, ResponseHeaderTimeout: 600 * time.Second,
+		IdleConnTimeout: 60 * time.Second, TLSHandshakeTimeout: 8 * time.Second,
+		MaxIdleConnsPerHost: 12,
+		DialContext: func(ctx context.Context, network, _ string) (net.Conn, error) {
+			conn, err := dialer.DialContext(ctx, network, peer)
+			if err != nil && backup != "" && ctx.Err() == nil {
+				return dialer.DialContext(ctx, network, backup)
+			}
+			return conn, err
+		},
+	}
+}
+
+func validName(name string) bool {
+	if name != strings.ToLower(name) || len(name) > 253 || net.ParseIP(name) != nil {
+		return false
+	}
+	u, err := url.Parse("https://" + name)
+	if err != nil || u.Hostname() != name || !strings.Contains(name, ".") {
+		return false
+	}
+	for _, label := range strings.Split(name, ".") {
+		if len(label) == 0 || len(label) > 63 || label[0] == '-' || label[len(label)-1] == '-' {
+			return false
+		}
+		for _, c := range label {
+			if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-') {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 func main() {
 	mode := flag.String("mode", "", "edge or origin")
 	host := flag.String("host", "", "public HTTPS hostname")
@@ -75,7 +116,7 @@ func main() {
 	bind, err := netip.ParseAddrPort(*listen)
 	if err != nil || bind.Port() == 0 || (!edge && (*mode != "origin" || !private(*listen))) ||
 		!private(*peer) || (*backup != "" && (!edge || !private(*backup))) ||
-		*host == "" || strings.ContainsAny(*host, "/:@? #\\") || *cert == "" || *key == "" {
+		!validName(*host) || *cert == "" || *key == "" {
 		log.Fatal("invalid or incomplete relay configuration")
 	}
 	roots := pool(*ca)
@@ -86,23 +127,16 @@ func main() {
 		if err != nil {
 			log.Fatal("invalid edge identity")
 		}
+		serverTLS.GetConfigForClient = func(hello *tls.ClientHelloInfo) (*tls.Config, error) {
+			if !strings.EqualFold(hello.ServerName, *host) {
+				return nil, errors.New("unexpected SNI")
+			}
+			return nil, nil
+		}
 	} else {
 		serverTLS = originTLS(roots)
 	}
-	dialer := net.Dialer{Timeout: 3 * time.Second}
-	link := &http.Transport{
-		TLSClientConfig:    clientTLS(edge, *host, roots, client),
-		DisableCompression: true, ResponseHeaderTimeout: 600 * time.Second,
-		IdleConnTimeout: 60 * time.Second, TLSHandshakeTimeout: 8 * time.Second,
-		MaxIdleConnsPerHost: 12,
-		DialContext: func(ctx context.Context, network, _ string) (net.Conn, error) {
-			conn, err := dialer.DialContext(ctx, network, *peer)
-			if err != nil && *backup != "" && ctx.Err() == nil {
-				return dialer.DialContext(ctx, network, *backup)
-			}
-			return conn, err
-		},
-	}
+	link := linkTransport(*peer, *backup, clientTLS(edge, *host, roots, client))
 	var stats counters
 	if *metrics != "" {
 		addr, err := netip.ParseAddrPort(*metrics)

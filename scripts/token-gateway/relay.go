@@ -111,8 +111,14 @@ func decode(r *http.Request) error {
 		return err
 	}
 	defer z.Close()
-	data, err := io.ReadAll(io.LimitReader(z, size+1))
-	if err != nil || int64(len(data)) != size || src.N == 0 {
+	data := make([]byte, size)
+	if _, err := io.ReadFull(z, data); err != nil {
+		return errors.New("incomplete frame")
+	}
+	// Read through the trailing checksum, including when the final block
+	// ends on the exact declared length. Reject a larger decoded stream.
+	var extra [1]byte
+	if n, err := io.ReadFull(z, extra[:]); n != 0 || err != io.EOF || src.N == 0 {
 		return errors.New("incomplete or oversized frame")
 	}
 	r.Header.Del(framing)
