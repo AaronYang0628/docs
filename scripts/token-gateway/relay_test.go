@@ -146,6 +146,21 @@ func TestRelay(t *testing.T) {
 	if resp.StatusCode != 400 || calls.Load() != 6 {
 		t.Fatal("malformed envelope accepted or request replayed")
 	}
+	// Check the exact threshold across both TLS hops, including the former
+	// minimum while an older edge is still paired with the upgraded origin.
+	for _, tc := range []struct {
+		size int
+		want uint64
+	}{
+		{32767, 0}, {32768, 1}, {32769, 1}, {65536, 1}, {131072, 1},
+	} {
+		body := append([]byte(`{}`), bytes.Repeat([]byte(" "), tc.size-2)...)
+		before := edgeStats.encoded.Load()
+		resp, got := send(edge.Client(), edge.URL+"/v1/responses", body, "")
+		if resp.StatusCode != 201 || !bytes.Equal(got, body) || edgeStats.encoded.Load()-before != tc.want {
+			t.Fatalf("unexpected compression or payload at %d bytes: HTTP %d", tc.size, resp.StatusCode)
+		}
+	}
 	bad := clientTLS(true, site, roots, edgeID)
 	bad.Certificates = nil
 	if r, err := (&http.Client{Transport: &http.Transport{TLSClientConfig: bad}}).Get(origin.URL); err == nil {

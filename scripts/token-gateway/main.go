@@ -153,6 +153,7 @@ func main() {
 		}
 		mux := http.NewServeMux()
 		mux.HandleFunc("GET /metrics", func(w http.ResponseWriter, _ *http.Request) {
+			fmt.Fprintf(w, "relay_threshold_bytes %d\n", threshold)
 			fmt.Fprintf(w, "relay_requests_total %d\nrelay_failures_total %d\nrelay_encoded_total %d\nrelay_plain_bytes_total %d\nrelay_wire_bytes_total %d\n",
 				stats.requests.Load(), stats.failures.Load(), stats.encoded.Load(), stats.plain.Load(), stats.wire.Load())
 			s := stats.gate.snapshot()

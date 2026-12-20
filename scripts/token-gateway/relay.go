@@ -20,7 +20,7 @@ import (
 )
 
 const (
-	threshold = 128 << 10
+	threshold = 32 << 10
 	maxBody   = 10 << 20
 	framing   = "X-Relay-Original-Size"
 )

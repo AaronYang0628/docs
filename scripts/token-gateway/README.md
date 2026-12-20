@@ -20,7 +20,7 @@ Default tests use generated, disposable identities and loopback HTTPS servers.
 refuses to upload until both links return the expected fixture marker. Its
 in-memory backend accepts a reserved `.invalid` Host only. No model provider
 or cloud API is involved. The edge checks the configured Host and SNI
-and compresses unencoded JSON POST bodies of known size (128 KiB to 10 MiB)
+and compresses unencoded JSON POST bodies of known size (32 KiB to 10 MiB, inclusive)
 on Chat Completions, Responses and Messages. Small, unknown-length,
 pre-encoded and other requests pass through without the relay codec.
 The link requires TLS 1.3 and mutually verified identities from a dedicated
@@ -28,6 +28,11 @@ CA. The origin validates the entire framed body before forwarding it to a
 fixed private HTTPS destination with the public hostname verified. Response
 chunks are flushed immediately. A second private dial can be attempted only
 when the first TCP connection has not been established.
+
+`relay_threshold_bytes` on each loopback metrics endpoint reports the
+effective minimum (32768 bytes). For a lower threshold, drain and upgrade
+the origin first, then the edge. Roll back in reverse order so a new edge
+never sends smaller frames to an older decoder.
 
 Optional loopback-only counters measure admitted requests, in-flight and
 rolling peak concurrency, transport errors, local busy rejections, invalid
@@ -74,7 +79,7 @@ The first command checks health only. The second prompts for a Sub2API user
 key, lists models, and asks for confirmation before one billable streaming
 request. Select a Chat Completions model or add `--protocol responses` for
 Responses. `--model ID` skips discovery. `--pad` adds insignificant JSON
-whitespace to cross the compression threshold without enlarging the user
+whitespace to reach the 32 KiB compression threshold without enlarging the user
 prompt. It is not a representative compression or latency benchmark. Omit
 it for a small normal request. To select the normal production entry for a
 separate call use `--entry 47`. No system hosts file changes are involved.

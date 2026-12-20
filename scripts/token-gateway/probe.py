@@ -54,7 +54,7 @@ def payload(model, protocol, pad):
     body = json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode()
     if pad:
         # Legal insignificant JSON whitespace, not a long model prompt.
-        body = body.ljust(132 * 1024, b" ")
+        body = body.ljust(32 * 1024, b" ")
     return path, body
 
 
@@ -110,7 +110,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--entry", choices=ENTRIES, required=True, help="固定访问的目标入口")
     parser.add_argument("--protocol", choices=["chat", "responses"], default="chat")
-    parser.add_argument("--pad", action="store_true", help="填充 JSON 空白至 132 KiB，达到压缩门槛")
+    parser.add_argument("--pad", action="store_true", help="填充 JSON 空白至 32 KiB，达到压缩门槛")
     action = parser.add_mutually_exclusive_group()
     action.add_argument("--list", action="store_true", help="列出此 Key 可见的模型")
     action.add_argument("--call", action="store_true", help="发送一次可能计费的真实推理")
