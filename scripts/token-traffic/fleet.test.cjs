@@ -153,6 +153,7 @@ test("capacity planning uses the long-term 3M budget and only distributes to hea
     assert.equal(plan(), null);
     hosts.e08.history[9][12] = 1;
     assert.equal(plan(), null);
+    assert.match(capacityPlan(fleet, weights, hosts, now).reason, /e08 回源转发失败 1 次/);
     hosts.e08.history[9][12] = 0;
     hosts.e08.at -= 36000;
     assert.equal(plan(), null);

@@ -20,21 +20,30 @@ function capacityPlan(fleet, weights, hosts, now = Date.now()) {
         const cpu = p95(rows.map(r => r[6])) / 100;
         const concurrent = relay ? p95(rows.map(r => r[9] / r[10])) : 0;
         const pressure = Math.max(tx / plannedMbps, cpu, concurrent);
-        const errors = relay && rows.some(r => [3, 11, 12, 13, 14, 15].some(k => r[k] > 0));
-        const healthy = d.memoryState === "normal" && !errors &&
-            (relay ? d.latest.limit === d.totals.originLimit && rows.reduce((s, r) => s + r[1], 0) >= 20 :
-                d.totals.wgUp === 1 && d.totals.sshUp === 1);
-        stats[id] = { tx, pressure, healthy };
+        let issue = "";
+        if (d.memoryState !== "normal") issue = "内存紧张";
+        else if (relay) {
+            for (const [index, label] of [[3, "入口转发失败"], [12, "回源转发失败"], [11, "入口并发已满"],
+                [13, "回源并发已满"], [14, "上游返回 5xx"], [15, "解压校验失败"]]) {
+                const count = rows.reduce((sum, r) => sum + r[index], 0);
+                if (count > 0) { issue = `${label} ${count} 次`; break; }
+            }
+            if (!issue && d.latest.limit !== d.totals.originLimit) issue = "入口和回源端的并发上限尚未同步";
+            if (!issue && rows.reduce((s, r) => s + r[1], 0) < 20) issue = "收到的请求不足 20 个";
+        } else if (d.totals.wgUp !== 1 || d.totals.sshUp !== 1) issue = "回源连接异常";
+        stats[id] = { tx, pressure, healthy: !issue, issue };
     }
     const hold = reason => ({ stats, reason, target: null });
-    if (!weights || !active.length) return hold("没有可核验的配比");
-    if (active.some(n => !stats[n.id])) return hold("等待完整的 20 分钟采样");
-    if (active.some(n => !stats[n.id].healthy)) return hold("有异常、双端未同步或请求样本不足");
+    if (!weights || !active.length) return hold("正在读取当前分流比例");
+    const missing = active.filter(n => !stats[n.id]).map(n => n.id);
+    if (missing.length) return hold(`${missing.join("、")} 的负载数据还不完整，收集满 20 分钟后再给出建议`);
+    const issues = active.filter(n => !stats[n.id].healthy).map(n => `${n.id} ${stats[n.id].issue}`);
+    if (issues.length) return hold(`${issues.join("；")}。暂时不建议调整比例`);
     // 47 is shared with other sites. It can shed traffic but is never a
     // receiver in an automatic recommendation. Never revive paused nodes.
     const sources = active.filter(n => stats[n.id].pressure >= 0.85 && weights[n.id] > 1);
-    if (!sources.length) return hold("未发现需要降权的持续压力");
-    if (sources.length > 1) return hold("多个入口承压，请先检查回源和集群总容量");
+    if (!sources.length) return hold("暂时不需要调整分流比例");
+    if (sources.length > 1) return hold("多台节点持续繁忙，请先检查后端服务和可用带宽");
     const from = sources[0].id;
     const target = { ...weights };
     const headroom = active.filter(n => n.id !== "47" && stats[n.id].pressure < 0.6)
@@ -49,8 +58,8 @@ function capacityPlan(fleet, weights, hosts, now = Date.now()) {
         target[candidates[0].id]++;
         target[from]--;
     }
-    if (target[from] === weights[from]) return hold(`${from} 承压，其他入口余量不足`);
-    return { stats, target, reason: `${from} 承压，试算分摊 ${weights[from] - target[from]} 个百分点` };
+    if (target[from] === weights[from]) return hold(`${from} 较忙，其他节点暂时无法分担`);
+    return { stats, target, reason: `${from} 较忙，建议将它的比例下调 ${weights[from] - target[from]} 个百分点` };
 }
 
 // The relay metrics are whole-interface measurements, including VPC traffic.

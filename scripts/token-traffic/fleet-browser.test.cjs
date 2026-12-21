@@ -19,7 +19,7 @@ async function exercise(count) {
         assert(document.querySelectorAll(".compare-card").length === count, "cards");
         assert(document.querySelectorAll("#compare-plots path").length === count * 4, "charts");
         assert(document.querySelectorAll("#sliders input").length === count - 1, "sliders");
-        assert(el("capacity-plan").textContent.includes("115 承压"), "capacity plan");
+        assert(el("capacity-plan").textContent.includes("115 较忙"), "capacity plan");
         assert(el("pool-pressure").textContent.includes("最高 · 115"), "recent pressure");
         assert(!el("open-members").hidden, "operator access");
         el("open-members").click();
@@ -36,8 +36,10 @@ async function exercise(count) {
             assert(!el("member-list").textContent.includes("e04"), "cancel reservation");
             document.querySelector('#member-list [data-slot="115"]').click();
             assert(el("slider-115").value === "0" && el("slider-120").value === "90", "drain draft");
+            assert(el("preview-result").textContent.includes("115：40% → 0%，120：50% → 90%"), "pause details");
             assert(el("current-shares").textContent.includes("115 · 40%") && !el("confirm-rollout").open, "no publish");
             el("reset-draft").click();
+            assert(!el("preview-result").textContent && el("slider-115").value === "40", "discard pause preview");
             assert(document.querySelectorAll("#slb-demo details").length === 7, "SLB cases");
             const split = [...document.querySelectorAll("#slb-demo details[open] b")].map(n => n.textContent);
             assert(split.join(",") === "12,17,19,0", "SLB skew");

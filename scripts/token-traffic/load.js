@@ -214,12 +214,12 @@
         if (!node) return;
         const { setting, writing, pending } = node;
         const data = hosts[view];
-        find("limit-title").textContent = `并发管理 · ${view} 与回源端`;
+        find("limit-title").textContent = `${view} · 并发上限`;
         select.value = node.draft ?? "";
         const ready = data && setting?.synced && setting.limit === data.latest.limit &&
             setting.limit === data.totals.originLimit;
-        find("limit-status").textContent = !setting ? "只读 · 管理权限或控制服务不可用" :
-            ready ? `两端已确认 · ${setting.limit} 并发` : `目标 ${setting.limit} · 等待两端确认及下次采样`;
+        find("limit-status").textContent = !setting ? "当前仅可查看，请检查管理权限或服务状态。" :
+            ready ? `最多同时处理 ${setting.limit} 个请求，入口和回源端已同步。` : `正在确认两端的上限是否都已设为 ${setting.limit}。`;
         select.disabled = writing || !ready;
         find("limit-apply").disabled = select.disabled || Number(select.value) === setting?.limit;
         if (pending && ready) {
@@ -264,11 +264,11 @@
                 headers: { "Content-Type": "application/json", "X-Traffic-Control": "1" },
                 body: JSON.stringify({ limit, revision }) });
             if (res.status === 401) { location.replace("/dashboard?traffic=dns"); return; }
-            if (res.status === 409) { node.result = "版本变化或回程未同步，未覆盖。请重新选择。"; return; }
+            if (res.status === 409) { node.result = "设置已变化或尚未同步。请刷新后重新选择。"; return; }
             if (!res.ok) throw new Error();
             node.setting = await res.json();
             node.pending = { limit, revision: node.setting.revision };
-            node.result = "已保存，等待两端回读。可稍后点击刷新核对。";
+            node.result = "已保存，正在确认是否生效。可稍后刷新查看。";
         } catch {
             node.result = "未确认修改结果，请刷新核对。";
             node.setting = null;
@@ -291,7 +291,7 @@
         if (budget) card.append(make("small", `20 分钟出站 P95 · ${rate(budget.tx)} · 规划带宽的 ${percent(budget.tx * 100 / plannedMbps)}`,
             budget.tx >= 0.85 * plannedMbps ? "warn" : ""));
         if (!data) {
-            card.append(make("p", "采集不可用，暂停显示该机数据。", "warn"));
+            card.append(make("p", "暂时读不到这台节点的负载数据。", "warn"));
             return;
         }
         title.append(make("small", `${clock(data.at)} · ${memoryLabel(data)}`, data.memoryState === "normal" ? "" : "warn"));
@@ -341,27 +341,27 @@
         };
         if (spread !== null) {
             const high = sorted[0], low = sorted.at(-1);
-            for (const [id, title] of [[high, "最高"], [low, "最低"]]) {
+            for (const [id, title] of [[high, "负载最高"], [low, "负载最低"]]) {
                 const s = stats[id];
                 item(`${title} · ${id}`, percent(100 * s.pressure), `出站 ${rate(s.tx)} · 并发 ${s.used}/${s.limit}`);
             }
-            item("压力差", `${(spread * 100).toFixed(1)} 个百分点`, `${high} 与 ${low}`);
+            item("负载差距", `${(spread * 100).toFixed(1)} 个百分点`, `${high} 与 ${low}`);
             const s = stats[low];
             item(`${low} · 估算出站余量`, rate(Math.max(0, s.budget - s.tx)), `规划带宽 ${rate(s.budget)}`);
         }
-        find("pool-note").textContent = !weights ? "等待可核验的 DNS 配比。" : count < 2 ?
-            "需要至少两台正在接流量的压缩节点才能比较压力。" : spread === null ?
-            "等待所有活跃压缩节点的连续带宽采样和双端并发回读。" :
-            "压力取网卡近一分钟平均出站占规划带宽的比例和当前双端并发占用率中的较高值。网卡含内网流量，余量仅供估算。";
+        find("pool-note").textContent = !weights ? "正在读取 DNS 分流比例。" : count < 2 ?
+            "至少需要两台正在分流的压缩节点才能对比负载。" : spread === null ?
+            "正在收集各节点的带宽和并发数据，数据齐全后会显示对比。" :
+            "负载看两项：近一分钟的平均出站带宽使用率和当前并发使用率，取较高的一项。带宽统计包含内网流量。";
     }
     function compare() {
         if (!fleet) return;
         showPressure();
         const live = Object.entries(hosts).filter(([, data]) => data);
         const { stats, target, reason } = capacityPlan(fleet, weights, hosts);
-        find("capacity-plan").textContent = `只读试算 · ${reason}` + (target ?
+        find("capacity-plan").textContent = `分流建议（近 20 分钟）：${reason}` + (target ?
             "：" + Object.keys(target).filter(id => weights[id] !== target[id])
-                .map(id => `${id} ${weights[id]}% → ${target[id]}%`).join("，") + "。未计入回源总容量，不会自动应用。" : "。");
+                .map(id => `${id} ${weights[id]}% → ${target[id]}%`).join("，") + "。请先确认后端能承接这些请求。建议不会自动生效。" : "。");
         for (const id of Object.keys(entries)) compareCard(id, hosts[id], stats[id]);
         const charts = find("compare-plots");
         charts.replaceChildren();

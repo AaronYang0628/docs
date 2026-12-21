@@ -32,14 +32,14 @@
         }
         for (const n of fleet.nodes) {
             const id = n.id;
-            if (id === "47") { row(n, "恢复入口 · 始终保留"); continue; }
-            if (!n.dns) { row(n, hosts[id] ? "监控已接入 · 等待验收" : "等待监控"); continue; }
-            if (!weights) { row(n, "配比待核验"); continue; }
+            if (id === "47") { row(n, `主入口 · ${weights ? `DNS ${weights[id]}%` : "始终保留"}`); continue; }
+            if (!n.dns) { row(n, hosts[id] ? "已接入监控，等待上线检查" : "等待接入监控"); continue; }
+            if (!weights) { row(n, "暂时无法读取分流比例"); continue; }
             if (weights[id]) {
-                row(n, `在线 · DNS ${weights[id]}%`, "排空草稿", () => {
+                row(n, `分流中 · DNS ${weights[id]}%`, "预览暂停方案", () => {
                     const target = drainDraft(id, fleet, weights, hosts);
                     if (!target) {
-                        message.textContent = "其他活跃压缩节点没有足够的已核实余量。请到下方手动评估配比。";
+                        message.textContent = `暂时无法为 ${id} 生成方案。其他压缩节点可能太忙、出现异常或数据不足。请查看近 20 分钟的负载。`;
                         return;
                     }
                     window.dispatchEvent(new CustomEvent("traffic-draft", {
@@ -54,14 +54,14 @@
                     d.at - recent[0][0] >= 580000 && d.totals.originLimit === d.latest.limit &&
                     recent.every((r, i) => [1, 9, 11, 13].every(k => r[k] === 0) &&
                         (!i || r[0] - recent[i - 1][0] <= 20000));
-                row(n, "DNS 已暂停 · " + (active === null ? "等待双端采样" : active ? `${active} 个请求处理中` :
-                    d.tcp ? `仍有 ${d.tcp} 条边缘连接` :
-                    quiet ? "近 10 分钟无请求，待运维复核" : "等待缓存和长连接排空"));
+                row(n, "已暂停分流 · " + (active === null ? "正在确认剩余请求" : active ? `还有 ${active} 个请求正在处理` :
+                    d.tcp ? `还有 ${d.tcp} 条连接未结束` :
+                    quiet ? "近 10 分钟没有请求，可联系运维检查" : "等待旧地址缓存过期和连接结束"));
             }
         }
         for (const n of registry?.pending ?? []) {
             row(n, `已登记 · ${n.mbps} Mbps · 待部署`, "撤销登记", () => {
-                if (confirm(`撤销 ${n.id}（${n.address}）的待部署登记？`)) save({ action: "cancel", id: n.id });
+                if (confirm(`撤销 ${n.id}（${n.address}）的登记？`)) save({ action: "cancel", id: n.id });
             });
         }
         add.disabled = saving || !registry || fleet.nodes.length + registry.pending.length >= 10;
@@ -104,12 +104,12 @@
             registry = data;
             if (change.action === "add") {
                 const added = data.pending.find(n => n.address === change.address);
-                message.textContent = `${added.id} 已登记。下一步：把此编号和已配置的 SSH 别名交给运维。`;
+                message.textContent = `已登记，编号为 ${added.id}。请把编号和 SSH 别名交给运维完成部署。`;
                 ip.value = "";
             } else message.textContent = `${change.id} 的登记已撤销。`;
         } catch (err) {
-            message.textContent = err.message === "400" ? "请检查公网 IPv4、带宽或重复地址。" :
-                err.message === "409" ? "清单已变化或已满，请刷新后核对。" : "未确认登记结果，请刷新核对。";
+            message.textContent = err.message === "400" ? "请检查公网 IP 和带宽，并确认这个 IP 没有登记过。" :
+                err.message === "409" ? "节点列表已更新或数量已达上限，请刷新后查看。" : "暂时无法确认结果，请刷新查看节点列表。";
             registry = null;
         } finally {
             saving = false;

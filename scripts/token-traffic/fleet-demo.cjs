@@ -99,14 +99,14 @@ function slbReport() {
         skew: "115 已用 18/24、120 空闲 · 新增 16 个并发请求",
         full: "115 已满 24 并发 · 新增 12 个请求",
         hot: "115 出站占用 95% · 新增 12 个请求",
-        drain: "120 排空 · 36 个并发请求",
+        drain: "暂停向 120 分流 · 36 个并发请求",
         overload: "60 个并发请求 · 超过两台总上限",
     };
     return `<section id="slb-demo">
         <div class="row"><h2>请求级分流 · 偏流演练</h2><span class="badge">离线计算</span></div>
         <p>所有请求先到 115。仅模拟两台压缩后端，各 24 并发、3 Mbps，独立请求权重为 4:5。47 保留透传。</p>
         <p>压力取并发使用率与出站带宽使用率中的较高值。优先分给压力最低的后端，差距在 10 个百分点内才参考权重。</p>
-        <p>以下结果由 Go 调度器生成，独立于下方 DNS 草稿。并发场景假设流持续超过 200ms 排队上限。</p>
+        <p>以下结果由 Go 调度器生成，与下方 DNS 分流方案无关。并发场景假设流持续超过 200ms 排队上限。</p>
         ${rows.map(r => {
             if (!Object.hasOwn(titles, r.name) ||
                 ![r.incoming, r.directBusy, r.assigned115, r.assigned120, r.poolBusy].every(Number.isSafeInteger) ||
@@ -137,7 +137,7 @@ function page(count, check, withSlb = false) {
         .replace(/<script src="[^"]+" defer><\/script>/g, "")
         .replace('<section id="live">', () => (withSlb ? slbReport() : "") + '<section id="live">')
         .replace('<a href="/dashboard">Uptime Kuma</a>', "Traffic 离线演练")
-        .replace("生产 · DNS 手动调权", `${count} 节点模拟 · 无网络 · 刷新重置`)
+        .replace("生产 · 手动分流", `${count} 节点模拟 · 无网络 · 刷新重置`)
         .replaceAll("生产解析", "模拟解析").replaceAll("token.72602.space", "token.example.invalid")
         .replace("</body>", () => js.map(code => `<script>${code}</script>`).join("\n") + "</body>");
 }

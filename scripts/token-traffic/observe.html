@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Token 入口监测 · Uptime</title>
+  <title>Token 流量管理 · Uptime</title>
   <link rel="stylesheet" href="panel.css">
   <script src="capacity.js" defer></script>
   <script src="members.js" defer></script>
@@ -13,13 +13,13 @@
 <body>
   <header>
     <div class="wrap row">
-      <div class="brand"><a href="/dashboard">Uptime Kuma</a><span>/</span> Token 入口监测</div>
-      <strong class="badge">生产 · DNS 手动调权</strong>
+      <div class="brand"><a href="/dashboard">Uptime Kuma</a><span>/</span> Token 流量管理</div>
+      <strong class="badge">生产 · 手动分流</strong>
     </div>
   </header>
   <main class="wrap">
     <div class="row heading">
-      <div><h1>token.72602.space</h1><p>入口负载每 10 秒采集，权威 DNS 每分钟采样。</p></div>
+      <div><h1>token.72602.space</h1><p>选择节点可查看异常、调整并发上限。当前按 DNS 比例分流，不会按请求自动调度。</p></div>
       <div class="tools refresh-tools">
         <small id="asof"></small>
         <label class="refresh-switch">
@@ -33,7 +33,7 @@
     <section id="live">
       <div class="row">
         <div class="load-tabs" role="group" aria-label="负载视图">
-          <button data-view="compare" aria-pressed="true">集群对比</button>
+          <button data-view="compare" aria-pressed="true">全部节点</button>
         </div>
         <div class="tools"><small id="metric-time"></small><strong class="badge" id="metric-state">加载中</strong></div>
       </div>
@@ -58,9 +58,10 @@
       </details>
       <div id="comparison">
         <div class="row trend-title">
-          <h2>压缩池负载</h2>
+          <h2>压缩节点负载</h2>
           <div class="tools">
             <small id="pressure-period"></small>
+            <button id="open-weights">查看分流比例</button>
             <button id="open-members" hidden>管理节点</button>
           </div>
         </div>
@@ -68,6 +69,7 @@
         <p class="metrics-note" id="pool-note"></p>
         <div id="members" hidden>
           <div class="row"><h3>节点管理</h3><button id="close-members">收起</button></div>
+          <p class="metrics-note">维护节点前，先预览它的流量会分给谁。确认后才会调整 DNS，正在处理的请求会继续。</p>
           <div id="member-list"></div>
           <div class="row" id="member-add">
             <label>公网 IPv4 <input id="member-ip" type="text" inputmode="decimal" maxlength="15" placeholder="新 ECS 公网 IP"></label>
@@ -75,7 +77,7 @@
             <button class="primary" id="register-member" disabled>登记新节点</button>
           </div>
           <p id="member-message" role="status"></p>
-          <small>登记只分配编号。运维核对 SSH 身份并部署验收后才能接流量。在线节点先生成排空草稿，确认发布后等 DNS 缓存和长连接退出，再由运维移除。</small>
+          <small>登记后会分配节点编号。运维完成部署和检查后，才能给它分配流量。要移除节点，请先暂停分流，等旧连接结束后再交给运维移除。</small>
         </div>
         <div id="fleet-summary" class="metrics-note"></div>
         <div id="capacity-plan" class="metrics-note" role="status"></div>
@@ -116,13 +118,13 @@
           <div class="row">
             <div><h3 id="limit-title">并发管理</h3><p id="limit-status"></p></div>
             <div class="tools">
-              <label for="limit-select">目标并发</label>
+              <label for="limit-select">新的上限</label>
               <select id="limit-select" disabled></select>
               <button id="limit-apply" class="primary" disabled>调整上限</button>
             </div>
           </div>
           <p id="limit-result" role="status"></p>
-          <small>两端同步，重启后保留。调低时已有请求继续，降到新上限以下才接收新请求。</small>
+          <small>调低上限不会中断请求。等处理中的请求数低于新上限，节点就会接收新请求。重启后保留设置。</small>
         </div>
         <div class="load-grid">
           <div><small>整机可用内存</small><b id="metric-memory"></b><small id="metric-capacity"></small></div>
@@ -146,8 +148,8 @@
       </div>
     </section>
     <div class="layout" id="allocation-control">
-      <section>
-        <div class="row"><h2>生产解析配置</h2><strong class="badge" id="provider">核对中</strong></div>
+      <section id="current-dns">
+        <div class="row"><h2>当前 DNS 分流比例</h2><strong class="badge" id="provider">正在读取</strong></div>
         <div class="measure">
           <div class="legend" id="current-shares"></div>
           <div class="shares" id="allocation" hidden>
@@ -156,28 +158,28 @@
         </div>
         <div class="row trend-title"><p id="policy"></p><small id="verified"></small></div>
         <p class="warn" id="drift" role="alert"></p>
-        <div class="row trend-title"><h3>解析一致性</h3><strong id="consistency">—</strong></div>
+        <div class="row trend-title"><h3>DNS 检查</h3><strong id="consistency">—</strong></div>
         <hr>
-        <h3 id="rollout-stage">压缩入口 · 定向验收</h3>
+        <h3>压缩节点访问检查</h3>
         <div id="validations"></div>
         <small>检查首页、登录页、Helper 和 API 鉴权，不含实际登录。</small>
       </section>
       <section id="weights">
-        <div class="row"><h2>调整 DNS 权重</h2><strong class="badge locked" id="control-state">核对中</strong></div>
-        <p id="reason">剩余比例归 47（至少 1%）。设为 0 可暂停单个入口。确认前仅修改草稿。</p>
+        <div class="row"><h2>调整分流比例</h2><strong class="badge locked" id="control-state">正在检查</strong></div>
+        <p id="reason">拖动滑块分配比例，剩余部分给 47（至少 1%）。设为 0% 可暂停，调高比例即可恢复。确认前不会生效。</p>
         <div id="sliders"></div>
-        <div class="row"><b id="draft">—</b><button id="reset-draft" disabled>重置</button></div>
-        <div class="pair"><button id="preview" disabled>预检配比</button><button id="rollout-apply" class="primary" disabled>应用配比</button></div>
+        <div class="row"><b id="draft">—</b><button id="reset-draft" disabled>撤销修改</button></div>
+        <div class="pair"><button id="preview" disabled>检查方案</button><button id="rollout-apply" class="primary" disabled>下一步：确认修改</button></div>
         <p id="preview-result" role="status"></p>
         <p id="rollout-result" role="status"></p>
         <hr>
-        <button id="primary-only" class="wide" disabled>回退到 47 · 100%</button>
-        <p id="rollout-status">正在核对发布条件…</p>
+        <button id="primary-only" class="wide" disabled>全部切回 47</button>
+        <p id="rollout-status">正在检查能否修改…</p>
       </section>
     </div>
     <dialog id="confirm-rollout" aria-labelledby="confirm-heading">
-      <h2 id="confirm-heading">确认修改生产解析</h2>
-      <p>token.72602.space · TTL 600 秒</p>
+    <h2 id="confirm-heading">确认修改 DNS 分流比例？</h2>
+    <p>token.72602.space · DNS 缓存时间 10 分钟</p>
       <p id="confirm-from"></p>
       <p><strong id="confirm-to"></strong></p>
       <p id="confirm-note"></p>

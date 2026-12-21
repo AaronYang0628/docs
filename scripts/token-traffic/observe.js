@@ -10,6 +10,9 @@ let writableConfig = false, viewerOnly = false, lastObservation = 0;
 let fleetRevision = null, nodes = [], addressesByNode = {}, sliders = {}, all47 = {}, colors = {};
 const dialog = byId("confirm-rollout");
 const ratio = weights => nodes.map(id => `${id} · ${weights[id]}%`).join(" / ");
+const changes = (from, to) => nodes.filter(id => from[id] !== to[id])
+    .map(id => `${id}：${from[id]}% → ${to[id]}%`).join("，");
+byId("open-weights").onclick = () => byId("current-dns").scrollIntoView({ block: "start" });
 const currentWeights = () => lastWrite?.weights ?? expected;
 const same = (a, b) => a === b || !!a && !!b && Object.keys(a).length === nodes.length &&
     Object.keys(b).length === nodes.length && nodes.every(id => a[id] === b[id]);
@@ -17,7 +20,7 @@ const same = (a, b) => a === b || !!a && !!b && Object.keys(a).length === nodes.
 function setFleet(fleet) {
     if (fleet?.revision === fleetRevision) return;
     if (dialog.open) dialog.close();
-    if (fleetRevision) byId("rollout-result").textContent = "节点清单已变化，已清除旧草稿。";
+    if (fleetRevision) byId("rollout-result").textContent = "节点列表已更新，请重新设置分流比例。";
     expected = lastWrite = confirmation = null;
     writableConfig = false;
     fleetRevision = fleet?.revision ?? null;
@@ -34,11 +37,11 @@ function setFleet(fleet) {
         const label = text("label", id), slider = document.createElement("input");
         slider.id = label.htmlFor = "slider-" + id;
         Object.assign(slider, { type: "range", min: 0, max: 99, step: 1, value: 0, disabled: true, oninput: draft });
-        const value = text("output", "—"), pause = text("button", "暂停");
+        const value = text("output", "—"), pause = text("button", "设为 0%");
         value.id = "draft-" + id;
         value.setAttribute("for", slider.id);
         pause.id = "pause-" + id;
-        pause.setAttribute("aria-label", `暂停 ${id}`);
+        pause.setAttribute("aria-label", `将 ${id} 的分流比例设为 0%`);
         pause.onclick = () => { slider.value = "0"; draft(); };
         sliders[id] = slider;
         row.append(label, slider, value, pause);
@@ -102,13 +105,14 @@ window.addEventListener("traffic-draft", ({ detail }) => {
     if (viewerOnly || !writableConfig || !unlocked || !expected || lastWrite || publishing || previewing ||
         dialog.open || detail.fleet !== fleetRevision || !same(detail.expected, expected) ||
         Date.now() - lastObservation > 360000) {
-        message.textContent = "当前配比尚未核实或正在发布，请刷新后重试。";
+        message.textContent = "现在还不能修改分流比例，请稍后刷新重试。";
         return;
     }
-    if (!same(expected, targetWeights()) && !confirm("用排空方案覆盖现有配比草稿？")) return;
+    if (!same(expected, targetWeights()) && !confirm(`已有未确认的修改。要改用暂停 ${detail.id} 的方案吗？`)) return;
     setDraft(detail.target);
-    message.textContent = byId("preview-result").textContent =
-        `${detail.id} 排空草稿已生成。请核对接收端余量，预检并确认后才会发布。`;
+    message.textContent = "";
+    byId("preview-result").textContent =
+        `暂停 ${detail.id} 的方案：${changes(expected, detail.target)}。仅预览，尚未生效。`;
     byId("weights").scrollIntoView({ block: "start" });
 });
 
@@ -118,7 +122,7 @@ function rolloutControls() {
     const ready = unlocked && writableConfig && current !== null;
     const busy = publishing || previewing;
     const button = byId("rollout-apply");
-    byId("control-state").textContent = publishing ? "发布中" : ready ? "可手动发布" : viewerOnly ? "仅查看" : "发布已锁定";
+    byId("control-state").textContent = publishing ? "正在修改" : ready ? "可修改" : viewerOnly ? "仅查看" : "暂不可修改";
     byId("control-state").classList.toggle("locked", !ready);
     for (const [id, slider] of Object.entries(sliders)) {
         slider.disabled = busy || !writableConfig || !current || !!lastWrite;
@@ -128,16 +132,16 @@ function rolloutControls() {
     byId("preview").disabled = busy || !expected || !writableConfig || !!lastWrite;
     byId("primary-only").disabled = !ready || busy || same(current, all47);
     button.disabled = !ready || busy || same(current, target) || !!lastWrite;
-    button.textContent = publishing ? "正在回读…" : "应用配比";
-    byId("rollout-status").textContent = viewerOnly ? "仅指定的 Kuma 管理员可以修改生产解析。" :
-        !unlocked ? "专用 DNS 发布服务未启用或暂不可用。预检不会写入云端。" :
-        !ready ? "需要已核验的完整节点清单，启用权重合计 100，TTL 600 秒。" :
-        lastWrite ? "云端已确认，等待采集快照更新。此时仍可回退至 47。" :
-        "全部回退将暂停其他入口的解析。已有 DNS 缓存和长连接仍会继续访问。";
+    button.textContent = publishing ? "正在确认结果…" : "下一步：确认修改";
+    byId("rollout-status").textContent = viewerOnly ? "只有授权的 Kuma 管理员可以修改分流比例。" :
+        !unlocked ? "暂时无法修改 DNS。检查方案不会改变当前设置。" :
+        !ready ? "暂时无法确认当前 DNS 设置，请刷新后再试。" :
+        lastWrite ? "DNS 已更新，页面数据稍后刷新。需要时仍可全部切回 47。" :
+        "全部切回后，DNS 只会返回 47。其他节点会继续处理已有连接和仍在使用旧地址的请求。";
     if (confirmation && (!ready || !same(confirmation.expected, current))) {
         confirmation = null;
         dialog.close();
-        byId("rollout-result").textContent = "当前配置或发布权限已变化，请重新确认。";
+        byId("rollout-result").textContent = "设置或权限已变化，请重新确认。";
     }
 }
 
@@ -151,11 +155,13 @@ async function ask(target) {
     if (!unlocked || !writableConfig || fleetRevision !== fleet || !same(from, currentWeights())) return;
     confirmation = { fleet, expected: from, target, requestId: crypto.randomUUID() };
     byId("confirm-from").textContent = "当前：" + ratio(from);
-    byId("confirm-to").textContent = "目标：" + ratio(target);
+    byId("confirm-to").textContent = "修改后：" + ratio(target);
+    const paused = nodes.filter(id => from[id] > 0 && target[id] === 0);
     byId("confirm-note").textContent = same(target, all47) ?
-        "全部流量将集中到共享入口 47，请核对可用带宽。其他网关继续服务已有连接。" :
-        "生效后权威 DNS 将按新比例应答。递归缓存与现有连接会延迟实际流量变化。";
-    byId("rollout-confirm").textContent = same(target, all47) ? "确认回退" : "确认应用";
+        "其他节点将暂停分流。请确认 47 的可用带宽足够。已有连接不会中断。" :
+        paused.length ? `DNS 将暂停向 ${paused.join("、")} 分流。使用旧地址的用户仍可能访问这些节点，请等连接结束后再停机。` :
+        "DNS 将按新比例分配地址。受缓存和已有连接影响，实际请求量会逐步变化。";
+    byId("rollout-confirm").textContent = same(target, all47) ? "确认切回 47" : "确认修改";
     dialog.showModal();
 }
 byId("rollout-apply").onclick = () => ask(targetWeights());
@@ -172,7 +178,7 @@ byId("rollout-confirm").onclick = async () => {
     rolloutControls();
     byId("preview-result").textContent = "";
     const result = byId("rollout-result");
-    result.textContent = "正在校验生产配置并回读，请勿重复操作…";
+    result.textContent = "正在更新 DNS 并确认结果，请勿重复提交…";
     try {
         const res = await fetch("rollout", { method: "POST", mode: "same-origin", credentials: "same-origin",
             redirect: "error", signal: AbortSignal.timeout(62000),
@@ -182,26 +188,26 @@ byId("rollout-confirm").onclick = async () => {
         const data = await res.json();
         if (res.status === 409) {
             result.textContent = data.reason === "health_check_failed" ?
-                "入口健康检查未通过，未执行调权。" : "配置冲突或重复提交，请刷新并核对云端配比。";
+                "有节点未通过健康检查，分流比例未修改。" : "设置已变化或已提交过，请刷新查看当前比例。";
             return;
         }
         if (res.status === 423 || res.status === 403) {
             unlocked = false;
-            result.textContent = "当前无法发布，请检查管理员权限和发布服务。";
+            result.textContent = "暂时无法修改，请检查管理员权限和 DNS 服务。";
             return;
         }
         if (res.status === 502 && data.reason === "previous_restored") {
             lastWrite = { after: lastObservation, weights: payload.expected };
             resetDraft();
-            result.textContent = "发布失败，已回读确认恢复至原配比。";
+            result.textContent = "修改失败，已确认恢复到原来的比例。";
             return;
         }
         if (!res.ok || !same(data.weights, target)) throw new Error();
         lastWrite = { after: lastObservation, weights: target };
         resetDraft();
-        result.textContent = `云端已回读 ${ratio(target)}。DNS 缓存稍后更新。`;
+        result.textContent = `DNS 已更新：${ratio(target)}。实际流量会逐步变化。`;
     } catch {
-        result.textContent = "未确认发布结果。请核对最新云端配置，勿重复提交。";
+        result.textContent = "暂时无法确认修改结果。请先刷新查看当前比例，不要重复提交。";
     } finally {
         publishing = false;
         rolloutControls();
@@ -215,7 +221,8 @@ function draft() {
         sliders[id].max = String(target[id] + target["47"] - 1);
         byId("draft-" + id).textContent = currentWeights() ? `${target[id]}%` : "—";
     }
-    byId("draft").textContent = currentWeights() ? ratio(target) : "等待有效配置";
+    byId("draft").textContent = currentWeights() ?
+        (same(currentWeights(), target) ? "当前：" : "修改后：") + ratio(target) : "正在读取当前比例";
     byId("preview-result").textContent = "";
     rolloutControls();
 }
@@ -226,7 +233,7 @@ async function preview(target = targetWeights()) {
     previewing = true;
     rolloutControls();
     const result = byId("preview-result");
-    result.textContent = "正在核对最新快照…";
+    result.textContent = "正在检查方案…";
     try {
         const response = await fetch("preview", {
             method: "POST", credentials: "same-origin", mode: "same-origin", redirect: "error",
@@ -238,20 +245,20 @@ async function preview(target = targetWeights()) {
             return;
         }
         if (response.status === 409) {
-            result.textContent = "云端配置已变化，请刷新后重新预检。";
+            result.textContent = "DNS 设置已变化，请刷新后重新检查。";
             return;
         }
         const data = await response.json();
         if (!response.ok || data.locked !== true) throw new Error("unavailable");
         if (payload.fleet !== fleetRevision || data.fleet !== fleetRevision || !same(payload.expected, expected) ||
             !same(data.expected, expected) || !same(target, data.target) || (!same(target, all47) && !same(targetWeights(), target))) {
-            result.textContent = "目标或快照已变化，请重新校验。";
+            result.textContent = "方案或当前设置已变化，请重新检查。";
             return;
         }
-        result.textContent = `配比已校验：${ratio(data.target)}。仅预览，未生效。`;
+        result.textContent = `检查通过：${ratio(data.target)}。仅预览，未修改 DNS。`;
         return true;
     } catch {
-        result.textContent = "预检不可用，未更改解析。";
+        result.textContent = "暂时无法检查方案，DNS 设置未修改。";
     } finally {
         previewing = false;
         rolloutControls();
@@ -272,7 +279,7 @@ function showConfiguration(config, latest) {
     writableConfig = next !== null && config.weighted === true && config.ttl === 600;
     if (known) lastObservation = config.observedAt;
     if (lastWrite && known && config.observedAt > lastWrite.after) {
-        if (!same(next, lastWrite.weights)) byId("rollout-result").textContent = "采集结果与上次发布不同，请核对当前配比。";
+        if (!same(next, lastWrite.weights)) byId("rollout-result").textContent = "当前比例和上次设置不同，请核对。";
         lastWrite = null;
     }
     if (!same(expected, next)) {
@@ -285,7 +292,6 @@ function showConfiguration(config, latest) {
     const confirmed = latest?.results.length === 2 && latest.results.every(r =>
         r.answers.length === 1 && allowed.includes(r.answers[0].address) &&
         (config?.ttl == null || config.ttl === r.answers[0].ttl));
-    byId("rollout-stage").textContent = "压缩入口 · 定向 HTTPS 验收";
     byId("provider").textContent = primary ? "仅 47" : canary && next ? `加权 ${shares.join(" : ")}` : known ? "需复核" :
         config?.status === "stale" ? "采集超时" : "尚未确认";
     byId("provider").classList.toggle("warn", !primary && !canary);
@@ -294,10 +300,10 @@ function showConfiguration(config, latest) {
     byId("verified").textContent = known ? `AliDNS 读取于 ${time(config.observedAt)}` : "";
     byId("policy").textContent = known ?
         `权重解析${config.weighted === null ? "状态未知" : config.weighted ? "已启用" : "未启用"} · TTL ${config.ttl ?? "—"} 秒` :
-        "当前没有可信的配置快照，不能用 DNS 采样比例代替云端配置。";
+        "暂时无法读取 DNS 设置。下方的查询结果仅供参考。";
     byId("consistency").textContent = !known || !latest ? "未知" : primary && confirmed ? "两台均确认 47" :
         canary && confirmed ? "应答地址和 TTL 符合预期" : "需复核";
-    byId("drift").textContent = known && !next ? "当前记录不满足调权要求，请核对启停状态、权重和 TTL。" :
+    byId("drift").textContent = known && !next ? "暂时无法修改比例，请检查节点是否启用、比例总和与 DNS 缓存时间。" :
         known && latest && !confirmed ? "请复核权威 DNS 的应答地址和 TTL。" : "";
 }
 
@@ -307,7 +313,7 @@ function render({ history, config, fleet, validations }) {
     byId("validations").replaceChildren(...(fleet?.nodes ?? []).filter(n => n.mode === "relay").map(({ id }) => {
         const at = validations[id];
         return text("p", `${id} · ` + (at ?
-            `通过于 ${new Date(at).toLocaleString("zh-CN", { hour12: false })}` : "尚无验收结果"));
+            `检查通过 · ${new Date(at).toLocaleString("zh-CN", { hour12: false })}` : "暂无检查结果"));
     }));
     const latest = history.at(-1);
     showConfiguration(config, latest && Date.now() - latest.at <= 150000 ? latest : null);
