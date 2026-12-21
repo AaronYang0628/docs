@@ -1,5 +1,5 @@
 // Token entry SNI router. No certificates or decryption here.
-// Both destinations are fixed loopback listeners; unmatched names are closed.
+// All destinations are fixed loopback listeners; unmatched names are closed.
 package main
 
 import (
@@ -15,6 +15,7 @@ import (
 	"net/netip"
 	"os"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -22,6 +23,8 @@ const (
 	production = "token.72602.space"
 	experiment = "token-test.72602.space"
 	maxHello   = 64 << 10
+	localEdge  = "127.0.0.1:19843"
+	localFront = "127.0.0.1:23443"
 )
 
 // Parse a bounded ClientHello with the standard TLS stack. No response bytes
@@ -43,7 +46,7 @@ func inspect(conn net.Conn, dedicated bool) (string, []byte) {
 		GetConfigForClient: func(info *tls.ClientHelloInfo) (*tls.Config, error) {
 			switch strings.ToLower(info.ServerName) {
 			case production:
-				target = "127.0.0.1:19843"
+				target = localEdge
 			case experiment:
 				if !dedicated {
 					target = "127.0.0.1:443"
@@ -56,14 +59,50 @@ func inspect(conn net.Conn, dedicated bool) (string, []byte) {
 	return target, prefix.Bytes()
 }
 
-func forward(client net.Conn, dedicated bool) {
+// Only new connections use the readiness decision. The default route and
+// the experiment never depend on an SLB response or on cloud DNS.
+type routing struct {
+	until atomic.Int64
+}
+
+func (r *routing) watch() {
+	client := &http.Client{
+		Timeout:       time.Second,
+		Transport:     &http.Transport{DisableKeepAlives: true},
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
+	for {
+		until := int64(0)
+		if res, err := client.Get("http://127.0.0.1:23444/ready"); err == nil {
+			res.Body.Close()
+			if res.StatusCode == http.StatusOK {
+				until = time.Now().Add(4 * time.Second).UnixNano()
+			}
+		}
+		r.until.Store(until)
+		time.Sleep(2 * time.Second)
+	}
+}
+
+func (r *routing) connect(target string, dial func(string, string, time.Duration) (net.Conn, error)) (net.Conn, error) {
+	if target == localEdge && time.Now().UnixNano() < r.until.Load() {
+		conn, err := dial("tcp4", localFront, 300*time.Millisecond)
+		if err == nil {
+			return conn, nil
+		}
+		r.until.Store(0)
+	}
+	return dial("tcp4", target, 2*time.Second)
+}
+
+func (r *routing) forward(client net.Conn, dedicated bool) {
 	defer client.Close()
 	_ = client.SetDeadline(time.Now().Add(7 * time.Second))
 	target, prefix := inspect(client, dedicated)
 	if target == "" {
 		return
 	}
-	up, err := net.DialTimeout("tcp4", target, 2*time.Second)
+	up, err := r.connect(target, net.DialTimeout)
 	if err != nil {
 		return
 	}
@@ -145,7 +184,15 @@ func main() {
 	source := flag.String("allow-file", "", "one candidate verification IPv4")
 	direct := flag.Bool("direct-test", false, "accept direct host overrides via the guarded listeners")
 	dedicated := flag.Bool("dedicated", false, "serve only the token domain on a dedicated IPv4 host")
+	slb := flag.Bool("slb", false, "prefer a healthy local scheduler for production SNI only")
 	flag.Parse()
+	var route routing
+	if *slb {
+		if !*dedicated && !*direct {
+			log.Fatal("SLB not permitted on the verification listener")
+		}
+		go route.watch()
+	}
 	var allowed netip.Addr
 	httpsPort, httpPort := "19846", "19847"
 	if *dedicated {
@@ -201,7 +248,7 @@ func main() {
 		case slots <- struct{}{}:
 			go func() {
 				defer func() { <-slots }()
-				forward(c, *dedicated)
+				route.forward(c, *dedicated)
 			}()
 		default:
 			_ = c.Close()

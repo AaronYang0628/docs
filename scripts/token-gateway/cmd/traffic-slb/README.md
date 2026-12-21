@@ -1,10 +1,10 @@
-# Traffic SLB — offline L7 prototype
+# Traffic SLB — staged request routing
 
 The resolver chooses a **front**. The front terminates HTTPS and chooses a
 **worker** once per HTTP request, including each stream on a single HTTP/2
 connection. This must happen *before* the edge concurrency gate. Sending
 requests to another origin after the edge has already refused them is too
-late. Existing 47 passthrough, 115/120 listeners and DNS are not changed.
+late. Building this binary does not activate any listener on an ECS.
 
 ```text
 DNS -> public front -> loopback SLB :23443
@@ -77,22 +77,36 @@ and no application-level retry on a dropped response or backend 503.
 
 ## Integration boundary
 
-`-check -routes <file> -state <file>` validates a local pair without TLS keys,
-HTTP checks or binding ports. The private fleet projector generates both
+`-check -routes <file> -state <file>` validates a local pair without HTTP
+checks or binding ports. The private fleet projector generates both
 schemas. Membership and generation are fixed per process; only numeric
 measurements and policy weights are refreshed. A healthy measurement expires
 in 35 seconds; an independent direct `GET /health` expires in 25 seconds.
 Malformed updates cannot extend freshness. A complete feed outage eventually
-rejects new requests rather than guessing capacity.
+rejects new requests rather than guessing capacity. The SNI router's opt-in
+`-slb` mode checks `http://127.0.0.1:23444/ready` every two seconds. It defaults
+to the local edge until ready, bypasses on stale state, failed checks or a
+failed front dial, and never retries after sending a ClientHello. A full but
+healthy pool is not a bypass signal. Existing TLS connections stay pinned.
 
 The optional listener requires an independent front certificate, exact SNI
 and Host for `token.72602.space`. The local worker is on loopback 19843.
 Peer targets are dedicated private channels terminating **directly at edge
-TLS**, with loopback ports 23002 (115), 23003 (120), 23004–23099 (e04–e99).
+TLS**, with logical ports 23001 (47), 23002 (115), 23003 (120), 23004–23099
+(e04–e99). Without `network` these are real loopback forwards. With
+`"network":{"115":"10.1.0.1","120":"10.2.0.1"}` in a two-member routes
+file, the logical targets are mapped internally to private TCP 23445. The
+listener binds only the verified private IPv4 address of `local`. Every
+member needs its own direct path, including after adding/removing a node.
+Use `-mesh-ca`, `-mesh-cert` and `-mesh-key` even for `-check` in this mode.
+The private CA directly issues separate server+client leaves with the sole
+DNS SAN `worker-<id>.traffic.internal`. TLS 1.3 verifies the exact expected
+identity in both directions, including the accepted peer's source address.
+The receiving side can only connect to its own loopback edge on 19843.
 The backend TLS client verifies the production hostname. Never route a peer
 back through this listener, public DNS, port 443, the test path or the
-control/metrics endpoints. No forwarding path or certificate is provisioned
-by this build.
+control/metrics endpoints. This build does not issue certificates or
+provision cloud routes, firewall rules or security groups.
 
 Before any rollout validate private bandwidth and peer identity, authenticated
 telemetry distribution, front power loss, shared-origin saturation, concurrent

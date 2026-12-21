@@ -26,9 +26,10 @@ import (
 const publicHost = "token.72602.space"
 
 type config struct {
-	Fleet   string   `json:"fleet"`
-	Members []string `json:"members"`
-	Local   string   `json:"local"`
+	Fleet   string            `json:"fleet"`
+	Members []string          `json:"members"`
+	Local   string            `json:"local"`
+	Network map[string]string `json:"network,omitempty"`
 }
 
 func configure(c config) (*pool, map[string]string, error) {
@@ -41,6 +42,8 @@ func configure(c config) (*pool, map[string]string, error) {
 	for _, id := range c.Members {
 		port := 0
 		switch {
+		case id == "47":
+			port = 23001
 		case id == "115":
 			port = 23002
 		case id == "120":
@@ -191,6 +194,27 @@ func (p *pool) metrics(w http.ResponseWriter, _ *http.Request) {
 	io.WriteString(w, text.String())
 }
 
+// The outer SNI router can bypass a failed scheduler before accepting a
+// new TLS connection. Capacity exhaustion is not a routing failure.
+func (p *pool) readiness(w http.ResponseWriter, _ *http.Request) {
+	p.mu.Lock()
+	now := time.Now()
+	ok := false
+	for _, n := range p.nodes {
+		if fresh(p.at, now) && fresh(n.At, now) && n.Weight > 0 && now.Before(n.readyUntil) {
+			ok = true
+			break
+		}
+	}
+	p.mu.Unlock()
+	w.Header().Set("Cache-Control", "no-store")
+	if !ok {
+		http.Error(w, "bypass", http.StatusServiceUnavailable)
+		return
+	}
+	w.WriteHeader(http.StatusOK)
+}
+
 func periodically(ctx context.Context, every time.Duration, run func()) {
 	ticker := time.NewTicker(every)
 	defer ticker.Stop()
@@ -209,6 +233,9 @@ func main() {
 	state := flag.String("state", "", "read-only numeric state JSON")
 	cert := flag.String("cert", "", "front certificate chain")
 	key := flag.String("key", "", "front certificate key")
+	meshCA := flag.String("mesh-ca", "", "dedicated private peer CA")
+	meshCert := flag.String("mesh-cert", "", "private node identity")
+	meshKey := flag.String("mesh-key", "", "private node key")
 	demo := flag.Bool("simulate", false, "run offline skew simulation without files or network")
 	check := flag.Bool("check", false, "validate a routes/state pair offline without opening listeners")
 	flag.Parse()
@@ -223,6 +250,13 @@ func main() {
 	p, peers, err := configure(c)
 	if err != nil {
 		log.Fatal("invalid local membership")
+	}
+	var mesh *privateMesh
+	if c.Network != nil {
+		mesh, err = newMesh(c, peers, *meshCA, *meshCert, *meshKey)
+		if err != nil {
+			log.Fatal("invalid private peer configuration")
+		}
 	}
 	refresh := func() bool {
 		var s snapshot
@@ -245,6 +279,12 @@ func main() {
 		DisableCompression: true, TLSHandshakeTimeout: 5 * time.Second, IdleConnTimeout: 60 * time.Second,
 		MaxIdleConnsPerHost: 24, ResponseHeaderTimeout: 600 * time.Second, ExpectContinueTimeout: time.Second,
 	}
+	if mesh != nil {
+		if err := mesh.start(ctx); err != nil {
+			log.Fatal("private mesh listener unavailable")
+		}
+		tr.DialContext = mesh.dial
+	}
 	go periodically(ctx, time.Second, func() { refresh() })
 	for _, n := range p.nodes {
 		go periodically(ctx, 10*time.Second, func() {
@@ -256,6 +296,7 @@ func main() {
 	}
 	local := http.NewServeMux()
 	local.HandleFunc("GET /metrics", p.metrics)
+	local.HandleFunc("GET /ready", p.readiness)
 	metrics := http.Server{Addr: "127.0.0.1:23444", Handler: local, ReadHeaderTimeout: 5 * time.Second}
 	server := http.Server{Addr: "127.0.0.1:23443", Handler: p.handler(publicHost, peers, tr),
 		ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 600 * time.Second, IdleTimeout: 75 * time.Second,

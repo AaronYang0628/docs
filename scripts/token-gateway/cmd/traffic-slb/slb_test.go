@@ -45,7 +45,7 @@ func TestMembershipAndLocalOnlyRoutes(t *testing.T) {
 		routes["e04"] != "127.0.0.1:23004" || routes["e10"] != "127.0.0.1:23010" {
 		t.Fatal("unexpected destination map")
 	}
-	for _, bad := range []string{"47", "test", "e02", "120", "203.0.113.1:443", "../"} {
+	for _, bad := range []string{"p47", "test", "e02", "120", "203.0.113.1:443", "../"} {
 		c.Members[0] = bad
 		if _, _, err := configure(c); err == nil {
 			t.Fatalf("accepted %s", bad)

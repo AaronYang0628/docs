@@ -17,6 +17,29 @@ type capture struct {
 	bytes.Buffer
 }
 
+func TestSchedulerBypassOnlyBeforeClientHello(t *testing.T) {
+	var r routing
+	var attempts []string
+	dial := func(_, addr string, _ time.Duration) (net.Conn, error) {
+		attempts = append(attempts, addr)
+		return nil, errors.New("unavailable")
+	}
+	r.connect(localEdge, dial)
+	r.until.Store(time.Now().Add(time.Second).UnixNano())
+	r.connect("127.0.0.1:443", dial)
+	r.connect(localEdge, dial)
+	r.connect(localEdge, dial)
+	want := []string{localEdge, "127.0.0.1:443", localFront, localEdge, localEdge}
+	if len(attempts) != len(want) {
+		t.Fatal(attempts)
+	}
+	for i := range want {
+		if attempts[i] != want[i] {
+			t.Fatal(attempts)
+		}
+	}
+}
+
 func (c *capture) Write(data []byte) (int, error) {
 	c.Buffer.Write(data)
 	return c.Conn.Write(data)
