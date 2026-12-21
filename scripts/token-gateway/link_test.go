@@ -42,6 +42,8 @@ func TestPrivateLink(t *testing.T) {
 	case "":
 	case "wrq":
 		address, backup = "127.0.0.1:19851", "127.0.0.1:19855"
+	case "p47":
+		address, backup = "127.0.0.1:19861", "127.0.0.1:19865"
 	default:
 		slot, ok := fleetSlot(instance)
 		if !ok {
