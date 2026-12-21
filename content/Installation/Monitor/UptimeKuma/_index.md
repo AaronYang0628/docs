@@ -164,9 +164,35 @@ DNS 配置及权重以 AliDNS 云端回读为准，缓存可能延迟反映变�
 面板分别显示节点代理错误事件、并发拒绝 `503`、上游 HTTP `5xx` 和解压校验错误；
 重启后重计，回源样本缺失显示未知。页面的 20 分钟容量试算是只读参考，不会自动调度；
 跨机 L7 接入尚未进入生产。
-在 `72602-minipc`，由 `aaron` 使用 `~/.local/state/traffic-vpc-ops/check --check`
-通过独立的短时只读角色核对两个已授权成员的回执、对端 `/32` 路由及对等连接数量；
-身份核验成功只说明读取有效，不代表网络已互通或 L7 已切流。
+杭州两台压缩网关的跨账号 VPC 对等连接已启用；当前云端连接状态与双端商业状态读回为
+`Activated / Normal`；这只确认对等连接状态，不代表精确主机路由存在或 HTTPS 可达。
+路由与双向私网 HTTPS 必须分别核查。由 `72602-minipc` 上的 `aaron` 在私有目录
+`/home/aaron/Ops/ops-private/services/token-fleet/` 对照已批准配置摘要执行只读验证；
+将摘要从受控配置中提供给 shell 变量，不要把摘要写入文档或终端记录：
+
+```bash
+cd /home/aaron/Ops/ops-private/services/token-fleet
+PYTHON=/home/aaron/.local/venvs/alidns/bin/python
+APPROVED_SHA256='<从已批准配置摘要取得>'
+
+"$PYTHON" -IB peer_connect.py --verify "$APPROVED_SHA256"
+"$PYTHON" -IB peer_routes.py --verify "$APPROVED_SHA256"
+```
+
+第一项单独回读两端对等连接状态；第二项单独核对双向路由的精确对端主机 `/32`、
+下一跳和可用状态。路由只允许覆盖对端主机地址；若发现冲突路由，不覆盖、不替换，
+停止核查并按批准配置处理。上述读取不创建或修改云资源。
+
+再从两台主机分别发起一次定向 HTTPS 检查，以验证双向私网路径、独立证书和
+`/health` 响应：
+
+```bash
+"$PYTHON" -IB verify_peer.py
+```
+
+该检查使用对端私网地址和对应独立证书，并核对 HTTPS `/health` 返回健康状态；
+443 仅用于验证私网连通与证书，不是实际 L7 跨机回送入口。路由与 HTTPS 的结果须以
+各自本次检查输出为准。核查结果不代表 L7 已切流，也不改变业务流量或配置。
 
 手动调权入口位于 `/traffic/#allocation-control`。47 自动取余且至少保留 `1%`；其他节点目标权重
 设为 `0%` 表示暂停该入口。预检与草稿绑定节点清单版本；节点注册表清单版本变化时，旧草稿和
