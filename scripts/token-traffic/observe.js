@@ -334,8 +334,20 @@ function showConfiguration(config, latest) {
         known && latest && !confirmed ? "请复核权威 DNS 的应答地址和 TTL。" : "";
 }
 
-function render({ history, config, fleet, validations, names }) {
+function render({ history, config, fleet, validations, names, trial }) {
     showNames(fleet, names);
+    const monitor = byId("dns-trial");
+    monitor.hidden = trial === undefined;
+    const decision = {
+        insufficient: "负载数据不足或有异常，本轮跳过",
+        observing: `正在观察当前比例（${trial ? Math.min(20, Math.floor((trial.at - trial.since) / 60000)) : 0}/20 分钟）`,
+        hold: "本轮维持当前比例",
+        suggest: "检测到持续繁忙",
+        cooldown: "上次模拟调整后，观察 20 分钟",
+    };
+    monitor.textContent = "自动调权试运行（不会修改 DNS）：" +
+        (decision[trial?.state] || "等待两台权威 DNS 和当前设置核对通过") +
+        (trial?.proposal ? `。上次模拟 ${time(trial.proposal.at)}：${changes(trial.weights, trial.proposal.target)}` : "") + "。";
     window.dispatchEvent(new CustomEvent("traffic-fleet", { detail: { fleet, config, viewerOnly } }));
     byId("validations").replaceChildren(...(fleet?.nodes ?? []).filter(n => n.mode === "relay").map(({ id }) => {
         const at = validations[id];
@@ -407,6 +419,7 @@ async function refresh() {
         render(data);
     } catch {
         showConfiguration(null, null);
+        byId("dns-trial").hidden = true;
         byId("notice").textContent = "暂无新鲜样本。下方如有数据，仅为上一次结果。";
         byId("state").textContent = "未知";
     } finally {

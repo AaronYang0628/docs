@@ -282,7 +282,7 @@
     function compareCard(id, data, budget) {
         const card = find("host-" + id);
         const title = make("div", "", "row");
-        title.append(make("h2", `${nodeName(id)} · ${relays[id] ? "压缩" : "常规"}入口`, colors[id]));
+        title.append(make("h2", `${nodeName(id)} · ${relays[id] ? "压缩" : "主"}入口`, colors[id]));
         card.replaceChildren(title);
         const { address, dns, mbps, plannedMbps } = entries[id];
         const allocation = !dns ? "待接入" : !shares ? "权重未知" : shares[id] ? `DNS ${shares[id]}%` : "已暂停";
@@ -456,7 +456,7 @@
 
     function web({ totals, latest, interval, tcp }) {
         put("title", `${nodeName(view)} · HAProxy 全站 HTTPS`);
-        put("scope", "443 由多个域名共用，TLS 透传。这里统计 TCP 连接，不是 Sub2API 的 HTTP 请求。");
+        put("scope", "443 由多个域名共用。这里统计全站 TCP 连接，不是 Sub2API 的 HTTP 请求。");
         put("process", "HAProxy 内存");
         put("connections", interval ? `${number(interval.connections)} 条${interval.complete ? "" : "（部分）"}` : "—");
         put("new", latest.connections === null ? "等待下一次采样" : `最近区间 +${latest.connections}`);
@@ -629,7 +629,7 @@
         if (!detail.fleet || detail.fleet.revision !== fleet?.revision) install(detail.fleet);
         for (const [i, tab] of tabs.slice(1).entries()) {
             const id = tab.dataset.view;
-            tab.textContent = `${nodeName(id)} · ${relays[id] ? "压缩" : "常规"}`;
+            tab.textContent = `${nodeName(id)} · ${relays[id] ? "压缩" : "主入口"}`;
             find("host-legend").children[i].textContent = "● " + nodeName(id);
         }
         refreshLoad();

@@ -25,7 +25,7 @@ func TestIndependentControlPaths(t *testing.T) {
 	if err != nil || wrq != "/run/token-secondary-control/limit-wrq.sock" {
 		t.Fatal("missing independent control socket")
 	}
-	for _, id := range []string{"e04", "e05", "e10", "e99"} {
+	for _, id := range []string{"p47", "e04", "e05", "e10", "e99"} {
 		socket, err := controlSocket(id, "/var/lib/token-"+id+"-limit")
 		if err != nil || socket != "/run/token-secondary-control/limit-"+id+".sock" {
 			t.Fatalf("incorrect pairing for %s", id)
@@ -34,6 +34,7 @@ func TestIndependentControlPaths(t *testing.T) {
 	for _, pair := range [][2]string{
 		{"wrq", "/var/lib/token-secondary-limit"}, {"", "/var/lib/token-wrq-limit"},
 		{"other", "/var/lib/token-wrq-limit"},
+		{"p47", "/var/lib/token-secondary-limit"}, {"wrq", "/var/lib/token-p47-limit"},
 		{"e04", "/var/lib/token-e05-limit"}, {"e03", "/var/lib/token-e03-limit"},
 		{"e+5", "/var/lib/token-e+5-limit"}, {"e/5", "/var/lib/token-e/5-limit"},
 	} {

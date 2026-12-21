@@ -89,6 +89,23 @@ test("per-node limits never reach a foreign or unregistered socket", async () =>
     assert.deepEqual(seen, ["limit", "limit-wrq", ...ids.slice(3).map(id => "limit-" + id)]);
 });
 
+test("emergency primary bypass has no DNS dependency and cannot enable an unaccepted edge", async () => {
+    const ticket = "d".repeat(32);
+    const off = { mode: "passthrough" };
+    const on = { mode: "compressed", ticket };
+    const sendMode = (v, call) => send("primary-mode", v, call, null);
+    for (const change of [{ mode: "compressed" }, { ...off, id: "120" }, { ...on, target }, { mode: "fallback" }]) {
+        assert.equal((await sendMode(change, assert.fail)).code, 400);
+    }
+    assert.equal((await sendMode(on, async () => ({ code: 423 }))).code, 423);
+    assert.equal((await sendMode(off, async () => ({ code: 200, data: { mode: "fallback", ticket: null } }))).code, 503);
+    const result = await sendMode(off, async (socket, path, v) => {
+        assert.deepEqual([socket, path, v], ["primary-mode", "/mode", off]);
+        return { code: 200, data: { ...off, ticket: null, raw: "omit" } };
+    });
+    assert.deepEqual(result.body, { ...off, ticket: null });
+});
+
 test("a pending slot has no DNS identity, no SSH inputs and must match both revisions", async () => {
     const small = projectFleet({ revision, nodes: nodes.slice(0, 3) });
     const req = { action: "add", address: "11.22.33.44", mbps: 3, revision: 1, fleet: revision };

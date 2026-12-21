@@ -17,6 +17,7 @@ function simulate(count) {
     let at = Date.now();
     let pending = [], nextSlot = count + 1, version = 1;
     const aliases = {};
+    let compressed = false;
     const reply = (data, status = 200) => Response.json(data, { status });
     function metrics(i) {
         const limit = settings[ids[i]]?.limit;
@@ -51,6 +52,12 @@ function simulate(count) {
                 names: { revision: version, aliases: Object.fromEntries(ids.filter(k => aliases[k]).map(k => [k, aliases[k]])) },
                 config: { status: active.length === 1 ? "primary" : "canary", fleet: revision,
                     weighted: true, ttl: 600, observedAt: at, weights, shares: weights } });
+        }
+        if (path === "primary-mode") {
+            const ticket = "a".repeat(32);
+            if (data?.mode === "compressed" && data.ticket !== ticket) return reply({}, 409);
+            if (data) compressed = data.mode === "compressed";
+            return reply({ mode: compressed ? "compressed" : "passthrough", ticket: !data && !compressed ? ticket : null });
         }
         if (path === "members") {
             if (data) {
@@ -136,7 +143,8 @@ function page(count, check, withSlb = false) {
     const read = file => readFileSync(join(__dirname, file), "utf8");
     const hash = value => `'sha256-${createHash("sha256").update(value).digest("base64")}'`;
     const css = read("panel.css");
-    const js = [`(${simulate})(${count});`, read("capacity.js"), read("members.js"), read("load.js"), read("observe.js").replaceAll("云端", "模拟端")];
+    const js = [`(${simulate})(${count});`, read("capacity.js"), read("members.js"), read("load.js"),
+        read("observe.js").replaceAll("云端", "模拟端"), read("primary-mode.js")];
     if (check) js.push(`(${check})(${count});`);
     const policy = `default-src 'none'; connect-src 'none'; base-uri 'none'; form-action 'none'; ` +
         `script-src ${js.map(hash).join(" ")}; style-src ${hash(css)}`;

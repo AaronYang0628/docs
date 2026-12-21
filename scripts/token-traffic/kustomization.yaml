@@ -13,7 +13,9 @@ configMapGenerator:
       - control.cjs
       - load.cjs
       - capacity.js
+      - dns-trial.cjs
       - members.js
+      - primary-mode.js
       - load.js
       - observe.html
       - observe.js

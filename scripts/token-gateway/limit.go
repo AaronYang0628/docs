@@ -269,6 +269,8 @@ func controlSocket(instance, stateDir string) (string, error) {
 		return "/run/token-secondary-control/limit.sock", nil
 	case instance == "wrq" && stateDir == "/var/lib/token-wrq-limit":
 		return "/run/token-secondary-control/limit-wrq.sock", nil
+	case instance == "p47" && stateDir == "/var/lib/token-p47-limit":
+		return "/run/token-secondary-control/limit-p47.sock", nil
 	default:
 		return "", errors.New("unexpected control instance or state directory")
 	}

@@ -93,7 +93,7 @@ function guard(verify = kumaLogin, operator = isOperator) {
             res.writeHead(204, { "Set-Cookie": `${cookie}=${key}; ${attributes}; Max-Age=${ttl}` }).end();
             return false;
         }
-        const privileged = ["/traffic/limit", "/traffic/wrq-limit", "/traffic/rollout", "/traffic/members"].includes(route) ||
+        const privileged = ["/traffic/limit", "/traffic/wrq-limit", "/traffic/rollout", "/traffic/members", "/traffic/primary-mode"].includes(route) ||
             nodeRoute.exec(route)?.[3] === "limit";
         if (privileged && !sessions.get(id)?.admin) {
             res.writeHead(sessions.has(id) ? 403 : 401).end();

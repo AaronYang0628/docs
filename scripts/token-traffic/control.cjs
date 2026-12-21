@@ -19,7 +19,7 @@ function request(socket, path, data) {
             socketPath: `/run/token-secondary-control/${socket}.sock`,
             path, method: payload ? "POST" : "GET", agent: false,
             headers: payload ? { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(payload) } : {},
-            signal: AbortSignal.timeout(socket === "rollout" && data ? 60000 : 3000),
+            signal: AbortSignal.timeout(socket === "rollout" && data ? 60000 : socket === "primary-mode" ? 20000 : 3000),
         }, res => {
             let body = "";
             res.setEncoding("utf8");
@@ -175,6 +175,18 @@ async function administer(req, res, route, call = request, fleet = null) {
     const post = req.method === "POST";
     const v = post ? await input(req) : null;
     try {
+        if (route === "/traffic/primary-mode") {
+            const ticket = value => typeof value === "string" && /^[a-f0-9]{32}$/.test(value);
+            if (post && !(v?.mode === "passthrough" && Object.keys(v).length === 1 ||
+                v?.mode === "compressed" && Object.keys(v).length === 2 && ticket(v.ticket))) return reply(400);
+            const { code, data } = await call("primary-mode", "/mode", post ? v : null);
+            if (code === 409 || code === 423) return reply(code);
+            if (code !== 200 || !["native", "passthrough", "fallback", "compressed"].includes(data.mode) ||
+                (data.ticket !== null && (post || data.mode !== "passthrough" || !ticket(data.ticket))) ||
+                (post && (v.mode === "compressed" ? data.mode !== "compressed" :
+                    !["native", "passthrough"].includes(data.mode)))) return reply(503);
+            return reply(200, { mode: data.mode, ticket: data.ticket });
+        }
         if (route === "/traffic/members") return await members(call, reply, fleet, post, v);
         const match = nodeRoute.exec(route);
         if (route === "/traffic/limit" || route === "/traffic/wrq-limit" || match?.[3] === "limit") {

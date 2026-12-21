@@ -9,6 +9,7 @@
   <script src="members.js" defer></script>
   <script src="load.js" defer></script>
   <script src="observe.js" defer></script>
+  <script src="primary-mode.js" defer></script>
 </head>
 <body>
   <header>
@@ -30,6 +31,19 @@
       </div>
     </div>
     <p id="notice" role="status">正在获取 DNS 样本…</p>
+    <section id="primary-mode" hidden>
+      <div class="row">
+        <h2><span data-primary>47</span> · 请求压缩</h2>
+        <strong class="badge" id="primary-status">正在读取</strong>
+        <div class="tools">
+          <button id="primary-check">刷新状态</button>
+          <button id="primary-enable" disabled>开启压缩</button>
+          <button id="primary-bypass" disabled>切回透传</button>
+        </div>
+      </div>
+      <p class="metrics-note" id="primary-hint"></p>
+      <p role="status" id="primary-result"></p>
+    </section>
     <section id="live">
       <div class="row">
         <div class="load-tabs" role="group" aria-label="负载视图">
@@ -81,6 +95,7 @@
         </div>
         <div id="fleet-summary" class="metrics-note"></div>
         <div id="capacity-plan" class="metrics-note" role="status"></div>
+        <p id="dns-trial" class="metrics-note" hidden></p>
         <div class="compare-cards"></div>
         <div class="row trend-title">
           <h3>整机趋势 <small id="compare-range"></small></h3>
