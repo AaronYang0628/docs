@@ -15,6 +15,7 @@ function simulate(count) {
         Object.fromEntries(ids.map((id, i) => [id, i ? 10 : 110 - count * 10]));
     const settings = Object.fromEntries(ids.slice(1).map(id => [id, { limit: 24, revision: 1, synced: true }]));
     let at = Date.now();
+    let pending = [], nextSlot = count + 1, version = 1;
     const reply = (data, status = 200) => Response.json(data, { status });
     function metrics(i) {
         const limit = settings[ids[i]]?.limit;
@@ -48,6 +49,19 @@ function simulate(count) {
             return reply({ fleet: { nodes, revision }, history, validations: {},
                 config: { status: active.length === 1 ? "primary" : "canary", fleet: revision,
                     weighted: true, ttl: 600, observedAt: at, weights, shares: weights } });
+        }
+        if (path === "members") {
+            if (data) {
+                if (data.revision !== version || data.fleet !== revision) return reply({}, 409);
+                if (data.action === "add") {
+                    if (nodes.length + pending.length >= 10 || [...nodes, ...pending].some(n => n.address === data.address)) {
+                        return reply({}, 400);
+                    }
+                    pending.push({ id: `e${String(nextSlot++).padStart(2, "0")}`, address: data.address, mbps: data.mbps });
+                } else pending = pending.filter(n => n.id !== data.id);
+                version++;
+            }
+            return reply({ fleet: revision, revision: version, pending });
         }
         if (path === "rollout" && !data) return reply({ enabled: true, fleet: revision });
         if (path === "rollout" || path === "preview") {
@@ -114,7 +128,7 @@ function page(count, check, withSlb = false) {
     const read = file => readFileSync(join(__dirname, file), "utf8");
     const hash = value => `'sha256-${createHash("sha256").update(value).digest("base64")}'`;
     const css = read("panel.css");
-    const js = [`(${simulate})(${count});`, read("capacity.js"), read("load.js"), read("observe.js").replaceAll("云端", "模拟端")];
+    const js = [`(${simulate})(${count});`, read("capacity.js"), read("members.js"), read("load.js"), read("observe.js").replaceAll("云端", "模拟端")];
     if (check) js.push(`(${check})(${count});`);
     const policy = `default-src 'none'; connect-src 'none'; base-uri 'none'; form-action 'none'; ` +
         `script-src ${js.map(hash).join(" ")}; style-src ${hash(css)}`;
@@ -123,7 +137,7 @@ function page(count, check, withSlb = false) {
         .replace(/<script src="[^"]+" defer><\/script>/g, "")
         .replace('<section id="live">', () => (withSlb ? slbReport() : "") + '<section id="live">')
         .replace('<a href="/dashboard">Uptime Kuma</a>', "Traffic 离线演练")
-        .replace("生产 · 自动调度关闭", `${count} 节点模拟 · 无网络 · 刷新重置`)
+        .replace("生产 · DNS 手动调权", `${count} 节点模拟 · 无网络 · 刷新重置`)
         .replaceAll("生产解析", "模拟解析").replaceAll("token.72602.space", "token.example.invalid")
         .replace("</body>", () => js.map(code => `<script>${code}</script>`).join("\n") + "</body>");
 }

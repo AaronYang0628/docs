@@ -13,6 +13,7 @@ configMapGenerator:
       - control.cjs
       - load.cjs
       - capacity.js
+      - members.js
       - load.js
       - observe.html
       - observe.js

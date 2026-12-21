@@ -43,6 +43,7 @@ function assets() {
         ["/traffic/", "observe.html", "text/html"],
         ["/traffic/observe.js", "observe.js", "text/javascript"],
         ["/traffic/capacity.js", "capacity.js", "text/javascript"],
+        ["/traffic/members.js", "members.js", "text/javascript"],
         ["/traffic/load.js", "load.js", "text/javascript"],
         ["/traffic/panel.css", "panel.css", "text/css"],
         ["/traffic/lab/", "index.html", "text/html"],
@@ -71,7 +72,7 @@ function handler(files, authorize = guard(), inventory = readFleet) {
         }
         const match = nodeRoute.exec(route);
         const json = data => res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(data));
-        if (match?.[3] === "limit" || ["/traffic/limit", "/traffic/wrq-limit", "/traffic/rollout"].includes(route)) {
+        if (match?.[3] === "limit" || ["/traffic/limit", "/traffic/wrq-limit", "/traffic/rollout", "/traffic/members"].includes(route)) {
             await administer(req, res, route, undefined, await inventory());
         } else if (match) {
             const fleet = await inventory();

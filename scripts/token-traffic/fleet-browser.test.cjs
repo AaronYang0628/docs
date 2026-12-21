@@ -15,12 +15,29 @@ async function exercise(count) {
     const tick = () => new Promise(resolve => setTimeout(resolve, 50));
     window.confirm = () => true;
     try {
-        await tick();
+        for (let i = 0; i < 10 && el("open-members").hidden; i++) await tick();
         assert(document.querySelectorAll(".compare-card").length === count, "cards");
         assert(document.querySelectorAll("#compare-plots path").length === count * 4, "charts");
         assert(document.querySelectorAll("#sliders input").length === count - 1, "sliders");
         assert(el("capacity-plan").textContent.includes("115 承压"), "capacity plan");
+        assert(el("pool-pressure").textContent.includes("最高 · 115"), "recent pressure");
+        assert(!el("open-members").hidden, "operator access");
+        el("open-members").click();
+        await tick();
+        assert(el("register-member").disabled === (count === 10), "slot limit");
+        assert(document.documentElement.scrollWidth <= innerWidth, "members overflow");
         if (count === 3) {
+            el("member-ip").value = "192.0.2.4";
+            el("register-member").click();
+            await tick();
+            assert(el("member-list").textContent.includes("e04") && !el("slider-e04"), "registration only");
+            document.querySelector('#member-list [data-slot="e04"]').click();
+            await tick();
+            assert(!el("member-list").textContent.includes("e04"), "cancel reservation");
+            document.querySelector('#member-list [data-slot="115"]').click();
+            assert(el("slider-115").value === "0" && el("slider-120").value === "90", "drain draft");
+            assert(el("current-shares").textContent.includes("115 · 40%") && !el("confirm-rollout").open, "no publish");
+            el("reset-draft").click();
             assert(document.querySelectorAll("#slb-demo details").length === 7, "SLB cases");
             const split = [...document.querySelectorAll("#slb-demo details[open] b")].map(n => n.textContent);
             assert(split.join(",") === "12,17,19,0", "SLB skew");

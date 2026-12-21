@@ -53,4 +53,45 @@ function capacityPlan(fleet, weights, hosts, now = Date.now()) {
     return { stats, target, reason: `${from} 承压，试算分摊 ${weights[from] - target[from]} 个百分点` };
 }
 
-if (typeof module !== "undefined") module.exports = { capacityPlan };
+// The relay metrics are whole-interface measurements, including VPC traffic.
+// Reserve 47 for explicit recovery. A drain never wakes another paused node.
+function relayCapacity(fleet, weights, hosts, now = Date.now()) {
+    const live = fleet.nodes.filter(n => n.dns && n.mode === "relay" && n.id !== "47" && weights?.[n.id] > 0);
+    const stats = {};
+    for (const { id, plannedMbps } of live) {
+        const d = hosts[id];
+        if (!d || now - d.at > 35000 || d.at > now + 5000 || d.totals.originLimit !== d.latest.limit ||
+            !Number.isInteger(d.totals.originActive) || !Number.isInteger(d.latest.active)) continue;
+        const rows = d.history.filter(r => d.at - r[0] < 60000);
+        if (rows.length < 5 || d.at - rows[0][0] < 40000 ||
+            rows.some((r, i) => !Number.isFinite(r[8]) || (i && r[0] - rows[i - 1][0] > 20000))) continue;
+        const tx = rows.reduce((s, r) => s + r[8], 0) / rows.length;
+        const used = Math.max(d.latest.active, d.totals.originActive);
+        const pressure = Math.max(tx / plannedMbps, used / d.latest.limit);
+        const healthy = d.memoryState === "normal" && rows.every(r => [3, 11, 12, 13, 14, 15].every(k => r[k] === 0));
+        stats[id] = { tx, budget: plannedMbps, used, limit: d.latest.limit, pressure, healthy };
+    }
+    const sorted = Object.keys(stats).sort((a, b) => stats[b].pressure - stats[a].pressure);
+    const spread = sorted.length >= 2 && sorted.length === live.length ?
+        stats[sorted[0]].pressure - stats[sorted.at(-1)].pressure : null;
+    return { stats, sorted, spread, count: live.length };
+}
+
+function drainDraft(id, fleet, weights, hosts, now = Date.now()) {
+    if (id === "47" || !weights?.[id] || !fleet.nodes.some(n => n.id === id && n.dns && n.mode === "relay")) return null;
+    const { stats } = relayCapacity(fleet, weights, hosts, now);
+    const long = capacityPlan(fleet, weights, hosts, now).stats;
+    const recipients = Object.keys(stats).filter(k => k !== id && stats[k].healthy && long[k]?.healthy &&
+        Math.max(stats[k].pressure, long[k].pressure) < 0.8);
+    const target = { ...weights, [id]: 0 };
+    const cost = k => Math.max(0.05, stats[k].pressure, long[k].pressure) * (target[k] + 1) / weights[k];
+    for (let i = 0; i < weights[id]; i++) {
+        const next = recipients.filter(k => cost(k) <= 0.85).sort((a, b) =>
+            cost(a) - cost(b) || target[a] - target[b])[0];
+        if (!next) return null;
+        target[next]++;
+    }
+    return target;
+}
+
+if (typeof module !== "undefined") module.exports = { capacityPlan, relayCapacity, drainDraft };

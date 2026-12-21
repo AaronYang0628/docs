@@ -1,6 +1,7 @@
 "use strict";
 
 const http = require("node:http");
+const { isIPv4 } = require("node:net");
 const { validWeights, sameWeights } = require("./configuration.cjs");
 const { dnsIds, nodeRoute, resources } = require("./fleet.cjs");
 
@@ -80,6 +81,41 @@ function validLimit(n) {
     return Number.isInteger(n) && n >= 8 && n <= 24;
 }
 
+function validCandidate(v) {
+    return !!v && typeof v.address === "string" && isIPv4(v.address) &&
+        Number.isInteger(v.mbps) && v.mbps >= 1 && v.mbps <= 10000;
+}
+
+async function members(call, reply, fleet, post, v) {
+    if (!fleet) return reply(503);
+    const slot = /^e(?:0[4-9]|[1-9]\d)$/;
+    if (post) {
+        if (!v || !Number.isSafeInteger(v.revision) || v.revision < 1 ||
+            !(v.action === "add" && Object.keys(v).length === 5 && validCandidate(v) ||
+              v.action === "cancel" && Object.keys(v).length === 4 && typeof v.id === "string" && slot.test(v.id))) {
+            return reply(400);
+        }
+        if (v.fleet !== fleet.revision) return reply(409);
+    }
+    const { code, data } = await call("members", "/members", post ? v : null);
+    if ([400, 409].includes(code)) return reply(code);
+    if (code !== 200 || data.fleet !== fleet.revision || !Number.isSafeInteger(data.revision) ||
+        data.revision < 1 || (post && data.revision !== v.revision + 1) || !Array.isArray(data.pending) ||
+        fleet.nodes.length + data.pending.length > 10) return reply(503);
+    const seen = new Set(fleet.nodes.flatMap(n => [n.id, n.address]));
+    const pending = [];
+    for (const item of data.pending) {
+        if (!validCandidate(item) || typeof item.id !== "string" || !slot.test(item.id) ||
+            seen.has(item.id) || seen.has(item.address)) return reply(503);
+        seen.add(item.id);
+        seen.add(item.address);
+        pending.push({ id: item.id, address: item.address, mbps: item.mbps });
+    }
+    if (post && (v.action === "add" ? !pending.some(n => n.address === v.address && n.mbps === v.mbps) :
+        pending.some(n => n.id === v.id))) return reply(503);
+    return reply(200, { fleet: data.fleet, revision: data.revision, pending });
+}
+
 async function input(req) {
     if (req.headers["content-type"] !== "application/json" ||
         !/^\d{1,4}$/.test(req.headers["content-length"] || "") || req.headers["transfer-encoding"]) return null;
@@ -110,6 +146,7 @@ async function administer(req, res, route, call = request, fleet = null) {
     const post = req.method === "POST";
     const v = post ? await input(req) : null;
     try {
+        if (route === "/traffic/members") return await members(call, reply, fleet, post, v);
         const match = nodeRoute.exec(route);
         if (route === "/traffic/limit" || route === "/traffic/wrq-limit" || match?.[3] === "limit") {
             let socket = route === "/traffic/wrq-limit" ? "limit-wrq" : "limit";

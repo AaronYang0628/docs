@@ -5,7 +5,7 @@ const { randomUUID } = require("node:crypto");
 const { projectFleet, resources, dnsIds } = require("./fleet.cjs");
 const { administer, preflight } = require("./control.cjs");
 const { project } = require("./configuration.cjs");
-const { capacityPlan } = require("./capacity.js");
+const { capacityPlan, relayCapacity, drainDraft } = require("./capacity.js");
 
 const ids = ["47", "115", "120", "e04", "e05", "e06", "e07", "e08", "e09", "e10"];
 const revision = "b".repeat(64);
@@ -87,6 +87,48 @@ test("per-node limits never reach a foreign or unregistered socket", async () =>
         assert.ok([404, 409].includes((await send(path, input, rpc)).code));
     }
     assert.deepEqual(seen, ["limit", "limit-wrq", ...ids.slice(3).map(id => "limit-" + id)]);
+});
+
+test("a pending slot has no DNS identity, no SSH inputs and must match both revisions", async () => {
+    const small = projectFleet({ revision, nodes: nodes.slice(0, 3) });
+    const req = { action: "add", address: "11.22.33.44", mbps: 3, revision: 1, fleet: revision };
+    const pending = [{ id: "e04", address: req.address, mbps: 3 }];
+    const reserve = async (socket, path, input) => {
+        assert.deepEqual([socket, path, input], ["members", "/members", req]);
+        return { code: 200, data: { fleet: revision, revision: 2, pending: [{ ...pending[0], recordId: "123" }] } };
+    };
+    const ok = await send("members", req, reserve, small);
+    assert.equal(ok.code, 200);
+    assert.deepEqual(ok.body.pending, pending);
+    const invalid = (input, rpc = assert.fail) => send("members", input, rpc, small);
+    assert.equal((await invalid({ ...req, alias: "ecs-99" })).code, 400);
+    assert.equal((await invalid({ ...req, fleet: "a".repeat(64) })).code, 409);
+    assert.equal((await invalid(req, async () => ({ code: 200, data: { fleet: revision, revision: 1, pending } }))).code, 503);
+    assert.equal((await invalid({ action: "cancel", id: "120", revision: 2, fleet: revision })).code, 400);
+});
+
+test("drain keeps 47 and paused nodes fixed and refuses stale, saturated or unhealthy recipients", () => {
+    const now = 1800000000000;
+    const small = projectFleet({ revision, nodes: nodes.slice(0, 4) });
+    const weights = Object.freeze({ "47": 40, "115": 30, "120": 30, e04: 0 });
+    const hosts = Object.fromEntries(["115", "120", "e04"].map(id => [id, {
+        at: now, memoryState: "normal", latest: { limit: 24, active: 1 }, totals: { originLimit: 24, originActive: 6 },
+        history: Array.from({ length: 121 }, (_, i) =>
+            [now - 10000 * (120 - i), 2, 1, 0, 1, 1, 20, 1, id === "115" ? 2.7 : 0.5, 2, 24, 0, 0, 0, 0, 0]),
+    }]));
+    const drain = () => drainDraft("115", small, weights, hosts, now);
+    assert.ok(Math.abs(relayCapacity(small, weights, hosts, now).spread - 0.65) < 1e-6);
+    assert.deepEqual(drain(), { "47": 40, "115": 0, "120": 60, e04: 0 });
+    const receiver = hosts["120"];
+    receiver.totals.originActive = 14;
+    assert.equal(drain(), null);
+    receiver.totals.originActive = 6;
+    receiver.history[3][11] = 1;
+    assert.equal(drain(), null);
+    receiver.history[3][11] = 0;
+    receiver.at -= 36000;
+    assert.equal(relayCapacity(small, weights, hosts, now).spread, null);
+    assert.equal(drain(), null);
 });
 
 test("capacity planning uses the long-term 3M budget and only distributes to healthy active relays", () => {

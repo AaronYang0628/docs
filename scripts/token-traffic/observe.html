@@ -6,6 +6,7 @@
   <title>Token 入口监测 · Uptime</title>
   <link rel="stylesheet" href="panel.css">
   <script src="capacity.js" defer></script>
+  <script src="members.js" defer></script>
   <script src="load.js" defer></script>
   <script src="observe.js" defer></script>
 </head>
@@ -13,7 +14,7 @@
   <header>
     <div class="wrap row">
       <div class="brand"><a href="/dashboard">Uptime Kuma</a><span>/</span> Token 入口监测</div>
-      <strong class="badge">生产 · 自动调度关闭</strong>
+      <strong class="badge">生产 · DNS 手动调权</strong>
     </div>
   </header>
   <main class="wrap">
@@ -56,6 +57,26 @@
         <p class="metrics-note">约 10 秒一个区间，两端可能记录同一请求。候选 ID 来自共享 Ingress 同期唯一匹配的异常，不能确认走了 115。忽略 HTTP 400，保留 499。入口压缩失败暂无独立计数。</p>
       </details>
       <div id="comparison">
+        <div class="row trend-title">
+          <h2>压缩池负载</h2>
+          <div class="tools">
+            <small id="pressure-period"></small>
+            <button id="open-members" hidden>管理节点</button>
+          </div>
+        </div>
+        <div id="pool-pressure" class="load-grid"></div>
+        <p class="metrics-note" id="pool-note"></p>
+        <div id="members" hidden>
+          <div class="row"><h3>节点管理</h3><button id="close-members">收起</button></div>
+          <div id="member-list"></div>
+          <div class="row" id="member-add">
+            <label>公网 IPv4 <input id="member-ip" type="text" inputmode="decimal" maxlength="15" placeholder="新 ECS 公网 IP"></label>
+            <label>带宽 Mbps <input id="member-mbps" type="number" value="3" min="1" max="10000" step="1"></label>
+            <button class="primary" id="register-member" disabled>登记新节点</button>
+          </div>
+          <p id="member-message" role="status"></p>
+          <small>登记只分配编号。运维核对 SSH 身份并部署验收后才能接流量。在线节点先生成排空草稿，确认发布后等 DNS 缓存和长连接退出，再由运维移除。</small>
+        </div>
         <div id="fleet-summary" class="metrics-note"></div>
         <div id="capacity-plan" class="metrics-note" role="status"></div>
         <div class="compare-cards"></div>

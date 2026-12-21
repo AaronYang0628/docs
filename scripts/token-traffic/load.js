@@ -329,8 +329,34 @@
             "全站 443 连接包含其他站点，不能换算为 Sub2API 请求数。"));
     }
 
+    function showPressure() {
+        const { stats, sorted, spread, count } = relayCapacity(fleet, weights, hosts);
+        const grid = find("pool-pressure");
+        grid.replaceChildren();
+        find("pressure-period").textContent = `近 1 分钟 · 有效 ${sorted.length}/${count} 台`;
+        const item = (title, value, note) => {
+            const card = make("div", "");
+            card.append(make("small", title), make("b", value), make("small", note));
+            grid.append(card);
+        };
+        if (spread !== null) {
+            const high = sorted[0], low = sorted.at(-1);
+            for (const [id, title] of [[high, "最高"], [low, "最低"]]) {
+                const s = stats[id];
+                item(`${title} · ${id}`, percent(100 * s.pressure), `出站 ${rate(s.tx)} · 并发 ${s.used}/${s.limit}`);
+            }
+            item("压力差", `${(spread * 100).toFixed(1)} 个百分点`, `${high} 与 ${low}`);
+            const s = stats[low];
+            item(`${low} · 估算出站余量`, rate(Math.max(0, s.budget - s.tx)), `规划带宽 ${rate(s.budget)}`);
+        }
+        find("pool-note").textContent = !weights ? "等待可核验的 DNS 配比。" : count < 2 ?
+            "需要至少两台正在接流量的压缩节点才能比较压力。" : spread === null ?
+            "等待所有活跃压缩节点的连续带宽采样和双端并发回读。" :
+            "压力取网卡近一分钟平均出站占规划带宽的比例和当前双端并发占用率中的较高值。网卡含内网流量，余量仅供估算。";
+    }
     function compare() {
         if (!fleet) return;
+        showPressure();
         const live = Object.entries(hosts).filter(([, data]) => data);
         const { stats, target, reason } = capacityPlan(fleet, weights, hosts);
         find("capacity-plan").textContent = `只读试算 · ${reason}` + (target ?
@@ -530,6 +556,7 @@
         if (current !== fleet) return;
         busy = false;
         render();
+        window.dispatchEvent(new CustomEvent("traffic-capacity", { detail: viewerOnly ? null : { fleet, weights, hosts } }));
     }
     function install(next) {
         fleet = next;
@@ -545,6 +572,8 @@
         find("comparison").hidden = false;
         find("compare-plots").replaceChildren();
         if (!fleet) {
+            find("pool-pressure").replaceChildren();
+            find("pool-note").textContent = find("pressure-period").textContent = "";
             find("fleet-summary").textContent = "";
             find("capacity-plan").textContent = "";
             put("warning", "节点清单不可用。");
@@ -589,9 +618,14 @@
     }
     find("compare-window").onchange = compare;
     window.addEventListener("hashchange", focusIncidents);
+    let viewerOnly = true;
     window.addEventListener("traffic-fleet", ({ detail }) => {
+        viewerOnly = detail.viewerOnly;
         shares = detail.config?.shares ?? null;
-        weights = detail.config?.weights ?? null;
+        weights = detail.config?.fleet === detail.fleet?.revision ? detail.config?.weights ?? null : null;
+        if (viewerOnly || !detail.fleet || detail.fleet.revision !== fleet?.revision) {
+            window.dispatchEvent(new CustomEvent("traffic-capacity", { detail: null }));
+        }
         if (!detail.fleet || detail.fleet.revision !== fleet?.revision) install(detail.fleet);
         refreshLoad();
     });

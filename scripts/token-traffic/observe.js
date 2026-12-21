@@ -85,14 +85,32 @@ function showShares(id, values) {
     });
 }
 
-function resetDraft() {
-    const current = currentWeights();
+function setDraft(current) {
     for (const [id, slider] of Object.entries(sliders)) {
         slider.max = "99";
         slider.value = String(current?.[id] ?? 0);
     }
     draft();
 }
+
+function resetDraft() {
+    setDraft(currentWeights());
+}
+
+window.addEventListener("traffic-draft", ({ detail }) => {
+    const message = byId("member-message");
+    if (viewerOnly || !writableConfig || !unlocked || !expected || lastWrite || publishing || previewing ||
+        dialog.open || detail.fleet !== fleetRevision || !same(detail.expected, expected) ||
+        Date.now() - lastObservation > 360000) {
+        message.textContent = "当前配比尚未核实或正在发布，请刷新后重试。";
+        return;
+    }
+    if (!same(expected, targetWeights()) && !confirm("用排空方案覆盖现有配比草稿？")) return;
+    setDraft(detail.target);
+    message.textContent = byId("preview-result").textContent =
+        `${detail.id} 排空草稿已生成。请核对接收端余量，预检并确认后才会发布。`;
+    byId("weights").scrollIntoView({ block: "start" });
+});
 
 function rolloutControls() {
     const current = currentWeights();
@@ -285,7 +303,7 @@ function showConfiguration(config, latest) {
 
 function render({ history, config, fleet, validations }) {
     setFleet(fleet);
-    window.dispatchEvent(new CustomEvent("traffic-fleet", { detail: { fleet, config } }));
+    window.dispatchEvent(new CustomEvent("traffic-fleet", { detail: { fleet, config, viewerOnly } }));
     byId("validations").replaceChildren(...(fleet?.nodes ?? []).filter(n => n.mode === "relay").map(({ id }) => {
         const at = validations[id];
         return text("p", `${id} · ` + (at ?
