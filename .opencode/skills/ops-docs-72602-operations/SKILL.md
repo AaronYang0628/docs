@@ -5,13 +5,14 @@ description: Use ONLY when operating the 72602 Ops Docs publishing application, 
 
 # Ops Docs 72602 Operations
 
-Operate the `application/ops-docs` GitOps publication path. The repository is
-the source of truth for manifests and content; the build hook publishes the
-rendered Hugo site.
+Operate the `argocd/ops-docs` Application and its `application` publication
+workload. The repository is the source of truth for manifests and content; the
+build hook publishes the rendered Hugo site.
 
 ## Fixed scope
 
-- ArgoCD Application: `ops-docs` in namespace `application`.
+- ArgoCD Application: `ops-docs` in namespace `argocd`, targeting namespace
+  `application`.
 - Source repository: `https://github.com/AaronYang0628/docs.git`.
 - Public host: `https://ops.docs.72602.space`.
 - `manifests/configmap.yaml` carries `PUBLISH_REVISION`; the build hook clones that exact revision.
