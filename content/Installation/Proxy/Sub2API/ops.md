@@ -22,8 +22,8 @@ kubectl -n application get pods,svc,ingress,pvc
 kubectl -n application get certificate,certificaterequest,order,challenge
 ```
 
-The expected values are OCI chart `0.1.35`, application `0.2.30`, image
-`ghcr.io/wei-shaw/sub2api@sha256:f11975c400cb7137aab353739fb0d504b1d58c3af8464c2284cbac387083f3ab`
+The expected values are OCI chart `0.1.36`, application `0.2.31`, image
+`ghcr.io/wei-shaw/sub2api@sha256:6a5f47f40c4906fca1819ce612a7fc4cd8a81cdc11721e0ebc14008d52aefba6`
 (Linux amd64),
 namespace `application`, and host
 `token.72602.space`. The application PVC is `10Gi`; the Redis PVC is `8Gi`
@@ -188,6 +188,55 @@ release, create a Git revert of
 requires restoring the scoped backup into an isolated database and making a
 deliberate configuration switch; do not use `kubectl rollout undo` as a
 database rollback.
+
+### Verified upgrade: 2026-12-21 (chart 0.1.36 / application 0.2.31)
+
+Mirror PR #27 merged as `b705bfc6aa1170cc3cf71d5a9ae82c69b94f8f98`. Candidate
+CI runs `50798927735` and `50798927790`, main push chart CI `50799750118` and
+mirror CI `50799749967`, Publish `50799750041`, and Pages `50799750019`
+succeeded. Chart package SHA-256 is
+`865cb605a0189a883879ff50740e662af77b3b5cc922656520539df4df652dc6`; OCI
+manifest digest is
+`sha256:59bd1e8eff4fda9643f6e1de60a41b8e6c8b6acd29c88e1f86de2a26415140da`.
+The Pages index, catalog, and package match. The Linux amd64 application image
+is `ghcr.io/wei-shaw/sub2api@sha256:6a5f47f40c4906fca1819ce612a7fc4cd8a81cdc11721e0ebc14008d52aefba6`.
+
+GitOps commit `33809eb22b6951a301468fe67cf577db08621813` changed only
+`targetRevision` from `0.1.35` to `0.1.36`. Backup artifacts and validation are
+recorded in [Backup & Restore](../backup/). Parent `ops-docs` and child
+`sub2api` were `Synced/Healthy`, operation `Succeeded`. Deployment generation
+and observed generation were both `39`; desired, updated, ready, and available
+were all `1`, with `maxUnavailable: 0` and `maxSurge: 1`. Pod
+`sub2api-5bc46795fb-5jcfz` started at `13:21:09Z`, was Ready with 0 restarts,
+and its image ID matched the target digest. The Service endpoint
+`10.42.0.210:8080` returned HTTP 200 `{"status":"ok"}` on three internal
+`/health` checks. Redis was 1/1 Ready at `10.42.0.16:6379` with two historical
+restarts; `sub2api-data` remained Bound with UID
+`2e1ee8e1-866b-44eb-a8d9-40e9a43884b7`.
+
+Public settings reported `0.2.31`. The Helper remained 1/1 Ready with 0
+restarts and its PVC remained Bound with UID
+`6dd012fb-4986-4a4b-9b49-daf25dfbc2bc`; internal and public
+`/_helper/healthz` returned HTTP 200. Public HTML root had exactly two Helper
+markers and JSON settings had none. All 13 final public `/health` samples from
+`13:34:43Z` through `13:37:46Z` returned HTTP 200 `{"status":"ok"}`. One
+earlier public sample included version `0.2.30`; its timestamp and source
+cannot be established. Because public traffic has multiple entry points, this
+is an unattributed observation, not a confirmed rollout cause. The current
+72602 ReplicaSet and EndpointSlice include only the new Pod; the old ReplicaSet
+is 0/0.
+
+Release `0.2.31` adds migration file
+`backend/migrations/253_group_image_price_8k.sql`, which adds the nullable
+`groups.image_price_8k DECIMAL(20,8)` column. Startup logs had no migration-253
+mention, so execution is unconfirmed. Release notes include a selected fallback
+price and image-multiplier billing changes. The Unix default process model is
+Supervisor + Worker.
+
+Deployment rollback is a new Git revert of
+`33809eb22b6951a301468fe67cf577db08621813` to chart `0.1.35`. Database
+recovery requires restoring the backup into an isolated database followed by a
+deliberate configuration switch.
 
 <p> <b>1.back up</b> PostgreSQL before changing chart or image values </p>
 
@@ -515,7 +564,7 @@ index digest is
 `sha256:cc90a38bc755cc177eb410ebb4e7f09747eea0bd88fc542f955d18a7e6d9022a`; the
 Linux amd64 child manifest is
 `sha256:6cc557ee7d400ac40d35a4864948426cbaf620897cc7691ccc426945c795275c`.
-The Sub2API chart is currently `0.1.35`.
+The Sub2API chart is currently `0.1.36`.
 
 Check browser injection and public settings with their expected `Accept`
 headers. The HTML root has exactly two literal
