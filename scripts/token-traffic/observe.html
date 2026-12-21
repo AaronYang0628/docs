@@ -15,12 +15,12 @@
   <header>
     <div class="wrap row">
       <div class="brand"><a href="/dashboard">Uptime Kuma</a><span>/</span> Token 流量管理</div>
-      <strong class="badge">生产 · 手动分流</strong>
+      <strong class="badge" id="routing-badge">生产 · DNS 分流</strong>
     </div>
   </header>
   <main class="wrap">
     <div class="row heading">
-      <div><h1>token.72602.space</h1><p>选择节点可查看异常、调整并发上限。当前按 DNS 比例分流，不会按请求自动调度。</p></div>
+      <div><h1>token.72602.space</h1><p>选择节点查看压缩效果、异常和并发上限。DNS 比例决定新地址的分配，不代表实际请求占比。</p></div>
       <div class="tools refresh-tools">
         <small id="asof"></small>
         <label class="refresh-switch">
@@ -31,6 +31,20 @@
       </div>
     </div>
     <p id="notice" role="status">正在获取 DNS 样本…</p>
+    <section id="automation" hidden>
+      <div class="row">
+        <h2>自动 DNS 分流</h2>
+        <strong id="automation-status" class="badge">正在读取</strong>
+        <div class="tools">
+          <button id="auto-enable" class="primary" disabled>开启自动分流</button>
+          <button id="auto-disable" disabled>手动接管</button>
+        </div>
+      </div>
+      <p id="automation-reason"></p>
+      <p id="automation-feedback" role="status"></p>
+      <small>按持续负载小幅调整比例。故障节点恢复后逐步接回流量，手动暂停的节点保持暂停。手动接管会保留当前比例。</small>
+      <details><summary>最近的调度记录</summary><ol id="automation-history"></ol></details>
+    </section>
     <section id="primary-mode" hidden>
       <div class="row">
         <h2><span data-primary>47</span> · 请求压缩</h2>
@@ -113,6 +127,7 @@
       <div id="metric-body" hidden>
         <div class="row trend-title"><h2 id="metric-title"></h2></div>
         <p id="metric-scope" class="metrics-note"></p>
+        <h3 id="web-caption" hidden></h3>
         <div class="load-grid" id="web-counters" hidden>
           <div><small>近 1 分钟新建连接</small><b id="metric-connections"></b><small id="metric-new"></small></div>
           <div><small>当前 443 连接</small><b id="metric-open"></b><small id="metric-peak"></small></div>

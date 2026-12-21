@@ -129,6 +129,10 @@ function resetDraft() {
 
 window.addEventListener("traffic-draft", ({ detail }) => {
     const message = byId("member-message");
+    if (automatic?.enabled || switching) {
+        message.textContent = "请先在页面顶部手动接管，再预览暂停方案。";
+        return;
+    }
     if (viewerOnly || !writableConfig || !unlocked || !expected || lastWrite || publishing || previewing ||
         dialog.open || detail.fleet !== fleetRevision || !same(detail.expected, expected) ||
         Date.now() - lastObservation > 360000) {
@@ -144,10 +148,12 @@ window.addEventListener("traffic-draft", ({ detail }) => {
 });
 
 function rolloutControls() {
+    displayAutomation();
     const current = currentWeights();
     const target = targetWeights();
-    const ready = unlocked && writableConfig && current !== null;
-    const busy = publishing || previewing;
+    const manual = automatic?.enabled === false && automatic.fleet === fleetRevision;
+    const ready = unlocked && writableConfig && current !== null && manual;
+    const busy = publishing || previewing || switching || !manual;
     const button = byId("rollout-apply");
     byId("control-state").textContent = publishing ? "正在修改" : ready ? "可修改" : viewerOnly ? "仅查看" : "暂不可修改";
     byId("control-state").classList.toggle("locked", !ready);
@@ -161,6 +167,7 @@ function rolloutControls() {
     button.disabled = !ready || busy || same(current, target) || !!lastWrite;
     button.textContent = publishing ? "正在确认结果…" : "下一步：确认修改";
     byId("rollout-status").textContent = viewerOnly ? "只有授权的 Kuma 管理员可以修改分流比例。" :
+        !manual ? "请先在页面顶部手动接管，再调整 DNS 比例。" :
         !unlocked ? "暂时无法修改 DNS。检查方案不会改变当前设置。" :
         !ready ? "暂时无法确认当前 DNS 设置，请刷新后再试。" :
         lastWrite ? `DNS 已更新，页面数据稍后刷新。需要时仍可全部切回 ${nodeName("47")}。` :
@@ -174,12 +181,12 @@ function rolloutControls() {
 
 async function ask(target) {
     const from = currentWeights();
-    if (!unlocked || !writableConfig || publishing || previewing || !from || same(from, target) || target["47"] < 1) return;
+    if (automatic?.enabled !== false || switching || !unlocked || !writableConfig || publishing || previewing || !from || same(from, target) || target["47"] < 1) return;
     const fleet = fleetRevision;
     // Immediately after a confirmed write the snapshot may still be behind.
     // Only emergency rollback may use the publisher's fresher readback.
     if (lastWrite ? !same(target, all47) : !await preview(target)) return;
-    if (!unlocked || !writableConfig || fleetRevision !== fleet || !same(from, currentWeights())) return;
+    if (automatic?.enabled !== false || switching || !unlocked || !writableConfig || fleetRevision !== fleet || !same(from, currentWeights())) return;
     confirmation = { fleet, expected: from, target, requestId: crypto.randomUUID() };
     byId("confirm-from").textContent = "当前：" + ratio(from);
     byId("confirm-to").textContent = "修改后：" + ratio(target);
@@ -196,7 +203,7 @@ byId("primary-only").onclick = () => ask(all47);
 byId("rollout-cancel").onclick = () => { confirmation = null; dialog.close(); };
 dialog.oncancel = () => { confirmation = null; };
 byId("rollout-confirm").onclick = async () => {
-    if (!confirmation || !unlocked || !writableConfig || publishing || !same(confirmation.expected, currentWeights())) return;
+    if (!confirmation || automatic?.enabled !== false || switching || !unlocked || !writableConfig || publishing || !same(confirmation.expected, currentWeights())) return;
     const payload = confirmation;
     const target = payload.target;
     confirmation = null;
@@ -334,10 +341,11 @@ function showConfiguration(config, latest) {
         known && latest && !confirmed ? "请复核权威 DNS 的应答地址和 TTL。" : "";
 }
 
-function render({ history, config, fleet, validations, names, trial }) {
+function render({ history, config, fleet, validations, names, trial, primary }) {
     showNames(fleet, names);
+    if (primary) window.dispatchEvent(new CustomEvent("primary-status", { detail: primary }));
     const monitor = byId("dns-trial");
-    monitor.hidden = trial === undefined;
+    monitor.hidden = !automatic || viewerOnly || automatic.enabled || trial === undefined;
     const decision = {
         insufficient: "负载数据不足或有异常，本轮跳过",
         observing: `正在观察当前比例（${trial ? Math.min(20, Math.floor((trial.at - trial.since) / 60000)) : 0}/20 分钟）`,
@@ -345,7 +353,7 @@ function render({ history, config, fleet, validations, names, trial }) {
         suggest: "检测到持续繁忙",
         cooldown: "上次模拟调整后，观察 20 分钟",
     };
-    monitor.textContent = "自动调权试运行（不会修改 DNS）：" +
+    monitor.textContent = "手动模式 · 后台模拟：" +
         (decision[trial?.state] || "等待两台权威 DNS 和当前设置核对通过") +
         (trial?.proposal ? `。上次模拟 ${time(trial.proposal.at)}：${changes(trial.weights, trial.proposal.target)}` : "") + "。";
     window.dispatchEvent(new CustomEvent("traffic-fleet", { detail: { fleet, config, viewerOnly } }));
@@ -392,22 +400,78 @@ function render({ history, config, fleet, validations, names, trial }) {
     }));
 }
 
+let automatic = null, switching = false;
+function displayAutomation() {
+    const a = automatic;
+    byId("automation").hidden = viewerOnly;
+    const matching = !!a && a.fleet === fleetRevision;
+    byId("automation-status").textContent = switching ? "正在切换" :
+        !matching ? "状态待确认" : a.enabled ? "自动分流中" : "手动分流中";
+    byId("routing-badge").textContent = !matching ? "生产 · DNS 分流" :
+        a.enabled ? "生产 · 自动分流" : "生产 · 手动分流";
+    byId("auto-enable").disabled = switching || publishing || previewing || !matching || a.enabled ||
+        !unlocked || !writableConfig || !!lastWrite || !same(currentWeights(), targetWeights());
+    byId("auto-disable").disabled = switching || (matching && !a.enabled);
+    byId("auto-disable").textContent = matching ? "手动接管" : "紧急停止自动分流";
+    byId("automation-reason").textContent = !matching ? "暂时无法核对调度状态，请刷新重试。" :
+        a.reason + (a.paused.length ? ` · 等待恢复：${a.paused.map(nodeName).join("、")}` : "");
+    byId("automation-history").replaceChildren(...(a?.history.length ? a.history.map(item => {
+        const row = text("li", `${new Date(item.at).toLocaleString("zh-CN", { hour12: false })} · ${item.reason}`);
+        if (matching && item.from && item.to) row.append(text("small", changes(item.from, item.to)));
+        return row;
+    }) : [text("li", "还没有调度记录。")]));
+    if (a?.enabled) byId("dns-trial").hidden = true;
+}
+async function switchAutomatic(enabled) {
+    if (switching || publishing || previewing || dialog.open || (enabled && byId("auto-enable").disabled)) return;
+    if (!confirm(enabled ? "开启后系统会直接修改生产 DNS 比例，并在故障时避让节点。确认开启？" :
+        "停止自动调整并保留当前分流比例？已开始的调整可能需要先完成。")) return;
+    const payload = enabled ? { enabled, fleet: fleetRevision, revision: automatic.revision } : { enabled };
+    switching = true;
+    rolloutControls();
+    const result = byId("automation-feedback");
+    result.textContent = "正在确认调度状态…";
+    try {
+        const res = await fetch("auto-dns", { method: "POST", mode: "same-origin", credentials: "same-origin",
+            cache: "no-store", redirect: "error", signal: AbortSignal.timeout(68000),
+            headers: { "Content-Type": "application/json", "X-Traffic-Control": "1" }, body: JSON.stringify(payload) });
+        if (!res.ok) throw Error(String(res.status));
+        automatic = await res.json();
+        if (automatic.enabled !== enabled) throw Error();
+        if (enabled) resetDraft();
+        result.textContent = enabled ? "已开启自动分流。" : "已切换为手动分流。";
+    } catch (err) {
+        automatic = null;
+        result.textContent = err.message === "409" ? "配置已变化，请刷新后重新确认。" :
+            "无法确认切换结果，请核对当前状态。";
+    } finally {
+        switching = false;
+        rolloutControls();
+        refresh();
+    }
+}
+byId("auto-enable").onclick = () => switchAutomatic(true);
+byId("auto-disable").onclick = () => switchAutomatic(false);
 let refreshNames = false;
 window.addEventListener("traffic-renamed", () => {
     refreshNames = true;
     refresh();
 });
 async function refresh() {
-    if (byId("refresh").disabled || publishing) return;
+    if (byId("refresh").disabled || publishing || switching) return;
     refreshNames = false;
     byId("refresh").disabled = true;
     try {
-        const [response, status] = await Promise.all([
+        const [response, status, auto] = await Promise.all([
             fetch("dns.json", { credentials: "same-origin", cache: "no-store", signal: AbortSignal.timeout(8000) }),
             fetch("rollout", { credentials: "same-origin", cache: "no-store", signal: AbortSignal.timeout(4000) })
                 .then(async r => r.ok ? r.json() : { viewer: r.status === 403 })
                 .catch(() => ({})),
+            fetch("auto-dns", { credentials: "same-origin", cache: "no-store", signal: AbortSignal.timeout(5000) })
+                .then(r => r.ok ? r.json() : null).catch(() => null),
         ]);
+        if (switching) return;
+        automatic = auto;
         viewerOnly = status.viewer === true;
         if (response.status === 401) {
             location.replace("/dashboard?traffic=dns");

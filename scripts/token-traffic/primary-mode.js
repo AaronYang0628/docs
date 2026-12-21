@@ -34,6 +34,7 @@
             panel.hidden = false;
             ticket = data.ticket;
             state.textContent = labels[data.mode];
+            window.dispatchEvent(new CustomEvent("primary-status", { detail: data.mode }));
             enable.disabled = !ticket;
             bypass.disabled = ["native", "passthrough"].includes(data.mode);
             hint.textContent = (data.mode === "native" ? "压缩服务还未接入，当前使用原有透传线路。" :
@@ -47,6 +48,7 @@
             panel.hidden = false;
             ticket = null;
             state.textContent = "状态待确认";
+            window.dispatchEvent(new CustomEvent("primary-status", { detail: "unknown" }));
             bypass.disabled = false;
             hint.textContent = "无法确认当前线路。需要应急处理时仍可尝试切回透传。";
             result.textContent = ["409", "423"].includes(err.message) ? "开启条件已变化，请刷新状态。" :

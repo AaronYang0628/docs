@@ -28,7 +28,11 @@ function projectFleet(data) {
 
 async function readFleet() {
     try {
-        return projectFleet(JSON.parse(await readFile("/run/uptime-traffic/nodes.json", "utf8")));
+        const fleet = projectFleet(JSON.parse(await readFile("/run/uptime-traffic/nodes.json", "utf8")));
+        // The pinned DNS recovery record remains passthrough in the writer.
+        // The installed loopback pair has its own observer and control socket.
+        if (fleet) fleet.nodes[0].mode = "relay";
+        return fleet;
     } catch {
         return null;
     }
@@ -40,6 +44,7 @@ const nodeRoute = /^\/traffic\/nodes\/([0-9a-f]{64})\/([a-z0-9]{2,3})\/(load\.js
 function resources(node) {
     // Existing processes keep their identities and persistent state.
     if (node.mode === "passthrough") return { prefix: "primary", primary: true };
+    if (node.id === "47") return { prefix: "p47", socket: "limit-p47", validation: "p47-validation.json" };
     if (node.id === "115") return { prefix: "secondary", socket: "limit", validation: "validation.json" };
     const prefix = node.id === "120" ? "wrq" : node.id;
     return { prefix, socket: `limit-${prefix}`, validation: `${prefix}-validation.json` };

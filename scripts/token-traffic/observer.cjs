@@ -9,7 +9,7 @@ const path = require("node:path");
 const { performance } = require("node:perf_hooks");
 const { guard } = require("./auth.cjs");
 const { configuration, lastValidation } = require("./configuration.cjs");
-const { preflight, administer, installedNames } = require("./control.cjs");
+const { preflight, administer, installedNames, primaryRouting } = require("./control.cjs");
 const { load, incidents } = require("./load.cjs");
 const { readFleet, resources, nodeRoute } = require("./fleet.cjs");
 const { DnsTrial } = require("./dns-trial.cjs");
@@ -87,7 +87,7 @@ function handler(files, authorize = guard(), inventory = readFleet) {
         if (route === "/traffic/primary-mode") {
             // Emergency bypass must work even when the DNS inventory is stale.
             await administer(req, res, route);
-        } else if (match?.[3] === "limit" || ["/traffic/limit", "/traffic/wrq-limit", "/traffic/rollout", "/traffic/members"].includes(route)) {
+        } else if (match?.[3] === "limit" || ["/traffic/limit", "/traffic/wrq-limit", "/traffic/rollout", "/traffic/members", "/traffic/auto-dns"].includes(route)) {
             await administer(req, res, route, undefined, await inventory());
         } else if (match) {
             const fleet = await inventory();
@@ -109,8 +109,9 @@ function handler(files, authorize = guard(), inventory = readFleet) {
             const fleet = await inventory();
             const checks = (fleet?.nodes ?? []).filter(n => n.mode === "relay").map(async n =>
                 [n.id, await lastValidation(resources(n).validation)]);
-            const [config, validations, names] = await Promise.all([configuration(fleet), Promise.all(checks), installedNames(fleet)]);
-            json({ hostname, history, fleet, names, config, trial: trial.read(fleet, config), validations: Object.fromEntries(validations) });
+            const [config, validations, names, primary] = await Promise.all([configuration(fleet), Promise.all(checks),
+                installedNames(fleet), req.trafficAdmin ? null : primaryRouting()]);
+            json({ hostname, history, fleet, names, config, primary, trial: trial.read(fleet, config), validations: Object.fromEntries(validations) });
         } else if (files.has(route)) {
             const { type, body } = files.get(route);
             res.writeHead(200, { "Content-Type": type + "; charset=utf-8" }).end(body);

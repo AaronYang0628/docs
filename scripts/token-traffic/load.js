@@ -17,7 +17,11 @@
     const saving = t => t.plain ? percent((1 - t.wire / t.plain) * 100) : "—";
     const usage = p => `${p.active} / ${p.limit} · ${percent(p.active / p.limit * 100)}`;
     let tabs = [], hosts = {}, relays = {};
-    let view = "compare";
+    let view = "compare", primaryMode = "unknown", webHost = {};
+    window.addEventListener("primary-status", ({ detail }) => {
+        primaryMode = detail;
+        if (fleet && view === "compare") compare();
+    });
     const incidents = find("failures");
     const incidentFilter = find("incident-filter");
     const incidentTime = new Intl.DateTimeFormat("zh-CN", {
@@ -282,7 +286,9 @@
     function compareCard(id, data, budget) {
         const card = find("host-" + id);
         const title = make("div", "", "row");
-        title.append(make("h2", `${nodeName(id)} · ${relays[id] ? "压缩" : "主"}入口`, colors[id]));
+        const type = id === "47" && primaryMode !== "compressed" ?
+            (primaryMode === "unknown" ? "主入口" : "透传中") : "压缩入口";
+        title.append(make("h2", `${nodeName(id)} · ${type}`, colors[id]));
         card.replaceChildren(title);
         const { address, dns, mbps, plannedMbps } = entries[id];
         const allocation = !dns ? "待接入" : !shares ? "权重未知" : shares[id] ? `DNS ${shares[id]}%` : "已暂停";
@@ -311,6 +317,7 @@
         const t = data.totals;
         const stats = make("div", "", "compare-stats gateway-stats");
         const values = relays[id] ? [
+            ["近 1 分钟请求", data.interval ? number(data.interval.requests) : "—"], ["累计压缩请求", number(t.encoded)],
             ["当前并发 / 上限", usage(data.latest)], ["近一小时并发峰值", String(t.peak)],
             ["累计转发失败", total(t.failures, t.originFailures)], ["并发拒绝 · 503", total(t.rejected, t.originRejected)],
             ["上游 HTTP 5xx", t.upstream], ["压缩正文节省", saving(t)],
@@ -330,7 +337,7 @@
     }
 
     function showPressure() {
-        const { stats, sorted, spread, count } = relayCapacity(fleet, weights, hosts);
+        const { stats, sorted, spread, count } = relayCapacity(fleet, weights, hosts, Date.now(), primaryMode === "compressed");
         const grid = find("pool-pressure");
         grid.replaceChildren();
         find("pressure-period").textContent = `近 1 分钟 · 有效 ${sorted.length}/${count} 台`;
@@ -450,7 +457,7 @@
         put("reject-detail", `入口 ${number(totals.rejected)} · 回源 ${number(totals.originRejected)}`);
         showLimit();
         for (const [id, label, value] of relayPlots) plot(id, data.history.map(r => [r[0], value(r)]), 1, label, number);
-        put("bytes", `域名分流进程 ${mb(direct.current)}，上限 ${mb(direct.max)} · 已压缩请求体 ${mb(totals.plain)} → ${mb(totals.wire)}`);
+        put("bytes", `域名分流进程 ${mb(direct.current)}，${direct.max ? "上限 " + mb(direct.max) : "未单独设限"} · 已压缩请求体 ${mb(totals.plain)} → ${mb(totals.wire)}`);
         put("note", "累计值从各进程本次启动算起。转发失败为两端代理错误事件之和，不含并发拒绝和上游 HTTP 5xx。并发峰值包含采样间的短请求，最多回看一小时。");
     }
 
@@ -473,11 +480,18 @@
     function details(data) {
         const primary = !relays[view];
         const { edge, direct, latest, history } = data;
-        find("web-counters").hidden = !primary;
+        const shared = view === "47" && !primary;
+        find("web-counters").hidden = !primary && !(shared && webHost.data);
+        find("web-caption").hidden = !shared;
+        if (shared) {
+            if (webHost.data) web(webHost.data);
+            find("web-caption").textContent = webHost.data ? "全站 HTTPS · 含其他域名，连接数不是 Token 请求量" : "全站 HTTPS 数据暂时不可用";
+        }
         find("relay-counters").hidden = primary;
         find("relay-plots").hidden = primary;
         find("limit-panel").hidden = primary;
         if (primary) web(data); else relay(data);
+        if (shared) put("scope", "仅统计压缩网关处理的请求，含 HAProxy 健康检查。切回透传后的新连接只计入全站统计。");
         put("memory", available(data));
         put("capacity", `总计 ${Math.round(mib(data.total))} MiB · 可用 ${Math.round(100 * latest.available / data.total)}%`);
         put("edge", mb(edge.current));
@@ -517,6 +531,8 @@
         find("metric-body").hidden = both || !hosts[view];
         const visible = both ? Object.keys(entries) : [view];
         const messages = [];
+        if (webHost.data && visible.includes("47") &&
+            (!webHost.data.totals.wgUp || !webHost.data.totals.sshUp)) messages.push(`${nodeName("47")}：全站主备线路异常。`);
         for (const id of visible) {
             const warning = hosts[id] ? warnings(hosts[id]) : "没有最近 35 秒内的有效快照。";
             if (warning) messages.push(`${nodeName(id)}：${warning}`);
@@ -551,7 +567,7 @@
         if (!fleet || busy || document.hidden) return;
         const current = fleet;
         busy = true;
-        await Promise.all([readDetails(), ...fleet.nodes.map(({ id }) =>
+        await Promise.all([readDetails(), read("data", "primary-load.json", webHost), ...fleet.nodes.map(({ id }) =>
             read(id, `nodes/${fleet.revision}/${id}/load.json`, hosts))]);
         if (current !== fleet) return;
         busy = false;
@@ -560,7 +576,7 @@
     }
     function install(next) {
         fleet = next;
-        entries = {}; colors = {}; hosts = {}; relays = {};
+        entries = {}; colors = {}; hosts = {}; relays = {}; webHost = {};
         busy = false;
         const bar = document.querySelector(".load-tabs");
         const cards = document.querySelector(".compare-cards");

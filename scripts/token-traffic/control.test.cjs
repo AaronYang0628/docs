@@ -63,6 +63,7 @@ test("DNS writer requires three pinned nodes, complete prior state and a verifie
     for (const target of [weights(30, 0), weights(0, 10), weights(0, 0), weights(50, 49), weights(15, 25)]) {
         const payload = { ...launch, target };
         const res = await call(payload, (socket, path, body) => {
+            if (socket === "auto-dns") return { code: 200, data: { enabled: false, fleet: fleet.revision } };
             assert.equal(socket, "rollout");
             if (path === "/status") return status;
             assert.equal(path, "/apply");
@@ -72,7 +73,8 @@ test("DNS writer requires three pinned nodes, complete prior state and a verifie
         assert.equal(res.status, 200);
         assert.deepEqual(res.data, { weights: target });
     }
-    const write = reply => call(launch, (_, path) => path === "/status" ? status : reply);
+    const write = reply => call(launch, (socket, path) => socket === "auto-dns" ?
+        { code: 200, data: { enabled: false, fleet: fleet.revision } } : path === "/status" ? status : reply);
     assert.equal((await write({ code: 409 })).status, 409);
     assert.equal((await write({ code: 200, data: { weights: weights(30, 5) } })).status, 503);
     assert.deepEqual((await write({ code: 502, data: { error: "previous_restored" } })).data, { reason: "previous_restored" });

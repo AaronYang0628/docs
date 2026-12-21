@@ -9,17 +9,18 @@ const { createHash } = require("node:crypto");
 function simulate(count) {
     const revision = "f".repeat(64);
     const ids = ["47", "115", "120", ...Array.from({ length: count - 3 }, (_, i) => `e${String(i + 4).padStart(2, "0")}`)];
-    const nodes = ids.map((id, i) => ({ id, address: `192.0.2.${i + 1}`, mode: i ? "relay" : "passthrough",
+    const nodes = ids.map((id, i) => ({ id, address: `192.0.2.${i + 1}`, mode: "relay",
         mbps: i ? 3 : 10, plannedMbps: 3, dns: true }));
     let weights = count === 3 ? { "47": 10, "115": 40, "120": 50 } :
         Object.fromEntries(ids.map((id, i) => [id, i ? 10 : 110 - count * 10]));
-    const settings = Object.fromEntries(ids.slice(1).map(id => [id, { limit: 24, revision: 1, synced: true }]));
+    const settings = Object.fromEntries(ids.map(id => [id, { limit: 24, revision: 1, synced: true }]));
+    const auto = { fleet: revision, revision: 1, enabled: false, history: [], paused: [], reason: "离线演练" };
     let at = Date.now();
     let pending = [], nextSlot = count + 1, version = 1;
     const aliases = {};
     let compressed = false;
     const reply = (data, status = 200) => Response.json(data, { status });
-    function metrics(i) {
+    function metrics(i, web = false) {
         const limit = settings[ids[i]]?.limit;
         const history = Array.from({ length: 121 }, (_, j) => {
             const v = Math.sin((i + 1) * j / 30) * 0.45 + 0.5;
@@ -28,17 +29,27 @@ function simulate(count) {
         });
         const last = history.at(-1);
         const edge = { current: last[5], peak: 80 * 1048576, max: 384 * 1048576, killed: 0 };
-        return { at, status: "ok", cores: 2, total: 2048 * 1048576, edge, direct: i ? edge : null,
+        return { at, status: "ok", cores: 2, total: 2048 * 1048576, edge, direct: web ? null : edge,
             history, memoryState: "normal", pressure: 0, tcp: 12, swap: 0, load: [0.2, 0.2, 0.3],
             interval: { requests: 30, connections: 30, complete: true },
             latest: { available: last[4], cpu: last[6], rx: last[7], tx: last[8], limit, active: 2,
                 requests: 5, encoded: 1, connections: 5 },
-            totals: i ? { requests: 320, encoded: 70, plain: 20000000, wire: 4000000, peak: 7,
+            totals: !web ? { requests: 320, encoded: 70, plain: 20000000, wire: 4000000, peak: 7,
                 failures: 0, rejected: 0, originFailures: 0, originRejected: 0, upstream: 0, invalid: 0, originActive: 2, originLimit: limit } :
                 { connections: 400, peakConnections: 25, wgUp: 1, sshUp: 1, wgCurrent: 12, sshCurrent: 0, bytesIn: 12000000, bytesOut: 50000000 } };
     }
     window.fetch = async (path, options = {}) => {
         const data = options.body && JSON.parse(options.body);
+        if (path === "primary-load.json") return reply(metrics(0, true));
+        if (path === "auto-dns") {
+            if (data) {
+                if (data.enabled && (data.fleet !== revision || data.revision !== auto.revision)) return reply({}, 409);
+                auto.enabled = data.enabled;
+                auto.revision++;
+                auto.history.unshift({ at, reason: data.enabled ? "开启自动分流" : "手动接管", from: null, to: null });
+            }
+            return reply(auto);
+        }
         if (path === "dns.json") {
             at = Math.max(at + 1, Date.now());
             const active = nodes.filter(n => weights[n.id]);
@@ -144,7 +155,7 @@ function page(count, check, withSlb = false) {
     const hash = value => `'sha256-${createHash("sha256").update(value).digest("base64")}'`;
     const css = read("panel.css");
     const js = [`(${simulate})(${count});`, read("capacity.js"), read("members.js"), read("load.js"),
-        read("observe.js").replaceAll("云端", "模拟端"), read("primary-mode.js")];
+        read("observe.js").replaceAll("云端", "模拟端").replaceAll("生产", "模拟"), read("primary-mode.js")];
     if (check) js.push(`(${check})(${count});`);
     const policy = `default-src 'none'; connect-src 'none'; base-uri 'none'; form-action 'none'; ` +
         `script-src ${js.map(hash).join(" ")}; style-src ${hash(css)}`;
@@ -153,7 +164,8 @@ function page(count, check, withSlb = false) {
         .replace(/<script src="[^"]+" defer><\/script>/g, "")
         .replace('<section id="live">', () => (withSlb ? slbReport() : "") + '<section id="live">')
         .replace('<a href="/dashboard">Uptime Kuma</a>', "Traffic 离线演练")
-        .replace("生产 · 手动分流", `${count} 节点模拟 · 无网络 · 刷新重置`)
+        .replace("Token 流量管理</div>", `${count} 节点模拟 · 无网络 · 刷新重置</div>`)
+        .replaceAll("生产 · ", "演练 · ")
         .replaceAll("生产解析", "模拟解析").replaceAll("token.72602.space", "token.example.invalid")
         .replace("</body>", () => js.map(code => `<script>${code}</script>`).join("\n") + "</body>");
 }

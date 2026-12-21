@@ -57,6 +57,7 @@ test("bound ten-node drafts to the signed-in operator's current inventory and co
     const body = { ...draft, requestId: randomUUID() };
     assert.ok(JSON.stringify(body).length > 256);
     const call = (status, weights) => send("rollout", body, (socket, path, v) => {
+        if (socket === "auto-dns") return { code: 200, data: { enabled: false, fleet: revision } };
         assert.equal(socket, "rollout");
         if (path === "/status") return { code: 200, data: { enabled: true, nodes: ids, fleet: status } };
         assert.equal(status, revision);
@@ -66,10 +67,32 @@ test("bound ten-node drafts to the signed-in operator's current inventory and co
     assert.equal((await call("c".repeat(64), target)).code, 423);
     assert.equal((await call(revision, expected)).code, 503);
     assert.deepEqual((await call(revision, target)).body, { weights: target });
+    assert.equal((await send("rollout", body, (socket, path) => {
+        assert.equal(path, "/status");
+        return { code: 200, data: { enabled: true, fleet: revision, nodes: ids } };
+    })).code, 423);
     const blocked = () => assert.fail("unexpected socket access");
     assert.equal((await send("rollout", { ...body, fleet: "a".repeat(64) }, blocked)).code, 409);
     assert.equal((await send("rollout", JSON.stringify(body).replace('"e10":10', '"e10":1,"e10":10'), blocked)).code, 400);
     assert.equal((await send("rollout", body, blocked, null)).code, 423);
+});
+
+test("automation is revision-bound, sanitizes history and permits emergency stop with missing inventory", async () => {
+    const start = { fleet: revision, enabled: true, revision: 5 };
+    const record = { at: 1800000000000, reason: "故障避让", from: expected, to: target };
+    const rpc = async (socket, path, body) => {
+        assert.deepEqual([socket, path], ["auto-dns", "/mode"]);
+        return { code: 200, data: { enabled: body.enabled, fleet: revision, revision: 6,
+            history: [{ ...record, untrusted: "drop" }], reason: "已核对", paused: ["e04", "unknown"] } };
+    };
+    const res = await send("auto-dns", start, rpc);
+    assert.equal(res.code, 200);
+    assert.deepEqual(res.body.history, [record]);
+    assert.deepEqual(res.body.paused, ["e04"]);
+    assert.equal((await send("auto-dns", { ...start, fleet: "x" }, assert.fail)).code, 409);
+    assert.equal((await send("auto-dns", { ...start, target }, assert.fail)).code, 400);
+    assert.equal((await send("auto-dns", { enabled: true }, assert.fail)).code, 400);
+    assert.equal((await send("auto-dns", { enabled: false }, rpc, null)).body.enabled, false);
 });
 
 test("per-node limits never reach a foreign or unregistered socket", async () => {
@@ -87,6 +110,9 @@ test("per-node limits never reach a foreign or unregistered socket", async () =>
         assert.ok([404, 409].includes((await send(path, input, rpc)).code));
     }
     assert.deepEqual(seen, ["limit", "limit-wrq", ...ids.slice(3).map(id => "limit-" + id)]);
+    const primary = projectFleet({ revision, nodes: [{ ...nodes[0], mode: "relay" }, ...nodes.slice(1)] });
+    assert.equal((await send(`nodes/${revision}/47/limit`, input, rpc, primary)).code, 202);
+    assert.equal(seen.at(-1), "limit-p47");
 });
 
 test("emergency primary bypass has no DNS dependency and cannot enable an unaccepted edge", async () => {

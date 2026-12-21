@@ -19,14 +19,15 @@ function request(socket, path, data) {
             socketPath: `/run/token-secondary-control/${socket}.sock`,
             path, method: payload ? "POST" : "GET", agent: false,
             headers: payload ? { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(payload) } : {},
-            signal: AbortSignal.timeout(socket === "rollout" && data ? 60000 : socket === "primary-mode" ? 20000 : 3000),
+            signal: AbortSignal.timeout(socket === "rollout" && data ? 60000 : socket === "primary-mode" ? 20000 :
+                socket === "auto-dns" ? (data ? 65000 : 4000) : 3000),
         }, res => {
             let body = "";
             res.setEncoding("utf8");
             res.on("error", reject);
             res.on("data", chunk => {
                 body += chunk;
-                if (body.length > 4096) res.destroy(new Error("invalid response"));
+                if (body.length > (socket === "auto-dns" ? 16384 : 4096)) res.destroy(new Error("invalid response"));
             });
             res.on("end", () => {
                 try {
@@ -144,6 +145,38 @@ async function members(call, reply, fleet, post, v) {
     return reply(200, { fleet: data.fleet, revision: data.revision, pending, aliases });
 }
 
+async function autoDNS(call, reply, fleet, post, v) {
+    const off = post && v?.enabled === false && Object.keys(v).length === 1;
+    if (post && !off) {
+        if (typeof v?.enabled !== "boolean" || Object.keys(v).length !== 3 ||
+            !Number.isSafeInteger(v.revision) || v.revision < 1 || typeof v.fleet !== "string") return reply(400);
+        if (!fleet || v.fleet !== fleet.revision) return reply(409);
+    }
+    const { code, data } = await call("auto-dns", post ? "/mode" : "/status", post ? v : null);
+    if ([400, 409, 423].includes(code)) return reply(code);
+    if (code !== 200 || !Number.isSafeInteger(data.revision) || data.revision < 1 ||
+        typeof data.enabled !== "boolean" || (post && data.enabled !== v.enabled) ||
+        !/^[a-f0-9]{64}$/.test(data.fleet) || typeof data.reason !== "string" ||
+        !Array.isArray(data.history) || !Array.isArray(data.paused)) return reply(503);
+    const ids = fleet && data.fleet === fleet.revision ? dnsIds(fleet) : [];
+    const history = data.history.slice(0, 10).map(item => {
+        if (!Number.isSafeInteger(item.at) || typeof item.reason !== "string") throw Error("invalid event");
+        const weights = w => ids.length && validWeights(w, ids) ? w : null;
+        return { at: item.at, reason: item.reason.slice(0, 150), from: weights(item.from), to: weights(item.to) };
+    });
+    return reply(200, { fleet: data.fleet, revision: data.revision, enabled: data.enabled, history,
+        reason: data.reason.slice(0, 150), paused: data.paused.filter(k => ids.includes(k)) });
+}
+
+// Only the sanitized mode is available to non-operator dashboards.
+async function primaryRouting(call = request) {
+    try {
+        const { code, data } = await call("primary-mode", "/mode");
+        if (code === 200 && ["compressed", "passthrough", "fallback", "native"].includes(data.mode)) return data.mode;
+    } catch { /* Unknown is excluded from load comparisons. */ }
+    return "unknown";
+}
+
 async function input(req) {
     if (req.headers["content-type"] !== "application/json" ||
         !/^\d{1,4}$/.test(req.headers["content-length"] || "") || req.headers["transfer-encoding"]) return null;
@@ -169,12 +202,26 @@ async function input(req) {
 
 // Unlike preview, each write has its own socket and a closed schema. The DNS
 // socket is absent until the host operator installs the independent writer.
+let changingDNS = false;
 async function administer(req, res, route, call = request, fleet = null) {
+    const v = req.method === "POST" ? await input(req) : null;
+    // Serialize operator mode changes and DNS writes across browser sessions.
+    const exclusive = req.method === "POST" && ["/traffic/rollout", "/traffic/auto-dns"].includes(route);
+    if (exclusive && changingDNS) return res.writeHead(409, { "Content-Type": "application/json" }).end("{}");
+    if (exclusive) changingDNS = true;
+    try {
+        return await dispatch(req, res, route, call, fleet, v);
+    } finally {
+        if (exclusive) changingDNS = false;
+    }
+}
+
+async function dispatch(req, res, route, call, fleet, v) {
     const reply = (code, value = {}) => res.writeHead(code, { "Content-Type": "application/json" }).end(JSON.stringify(value));
     if (!["GET", "POST"].includes(req.method)) return reply(405);
     const post = req.method === "POST";
-    const v = post ? await input(req) : null;
     try {
+        if (route === "/traffic/auto-dns") return await autoDNS(call, reply, fleet, post, v);
         if (route === "/traffic/primary-mode") {
             const ticket = value => typeof value === "string" && /^[a-f0-9]{32}$/.test(value);
             if (post && !(v?.mode === "passthrough" && Object.keys(v).length === 1 ||
@@ -222,6 +269,9 @@ async function administer(req, res, route, call = request, fleet = null) {
         } catch { /* No writer provisioned. */ }
         if (!post) return reply(200, { enabled, fleet: fleet.revision });
         if (!enabled) return reply(423, { enabled: false });
+        const auto = await call("auto-dns", "/status");
+        if (auto.code !== 200 || auto.data?.enabled !== false || auto.data.fleet !== fleet.revision)
+            return reply(423, { reason: "manual_required" });
         const { expected, target, requestId } = v;
         const { code, data } = await call("rollout", "/apply", { expected, target, requestId, fleet: fleet.revision });
         if ([409, 423, 429, 502, 503].includes(code)) {
@@ -236,4 +286,4 @@ async function administer(req, res, route, call = request, fleet = null) {
     }
 }
 
-module.exports = { preflight, administer, installedNames };
+module.exports = { preflight, administer, installedNames, primaryRouting };

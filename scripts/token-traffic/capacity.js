@@ -64,8 +64,8 @@ function capacityPlan(fleet, weights, hosts, now = Date.now(), name = id => id) 
 
 // The relay metrics are whole-interface measurements, including VPC traffic.
 // Reserve 47 for explicit recovery. A drain never wakes another paused node.
-function relayCapacity(fleet, weights, hosts, now = Date.now()) {
-    const live = fleet.nodes.filter(n => n.dns && n.mode === "relay" && n.id !== "47" && weights?.[n.id] > 0);
+function relayCapacity(fleet, weights, hosts, now = Date.now(), primaryActive = false) {
+    const live = fleet.nodes.filter(n => n.dns && n.mode === "relay" && (n.id !== "47" || primaryActive) && weights?.[n.id] > 0);
     const stats = {};
     for (const { id, plannedMbps } of live) {
         const d = hosts[id];

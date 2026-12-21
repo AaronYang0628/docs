@@ -37,7 +37,7 @@ async function exercise(count) {
         const alias = "杭州西湖节点-ABCDEFGHI";
         await rename("115", alias);
         for (const key of ["member-list", "host-115", "host-legend", "pool-pressure", "capacity-plan", "sliders",
-            "current-shares", "sample-shares", "validations", "incident-host", "draft", "compare-plots"]) {
+            "current-shares", "sample-shares", "validations", "draft", "compare-plots"]) {
             assert(el(key).textContent.includes(alias), "missing alias: " + key);
         }
         assert(document.documentElement.scrollWidth <= innerWidth, "alias overflow");
@@ -49,6 +49,7 @@ async function exercise(count) {
         el("primary-enable").click();
         await tick();
         assert(el("primary-status").textContent === "压缩中", "compression confirmed");
+        assert(el("pressure-period").textContent.includes(`${count}/${count}`), "primary in comparison");
         el("primary-bypass").click();
         await tick();
         assert(el("primary-status").textContent === "透传中" && el("current-shares").textContent === dns &&
@@ -86,7 +87,7 @@ async function exercise(count) {
             assert(skew.open && skew.textContent.includes("120 占用 16/24") && skew.textContent.includes("8.3 个百分点"), "pressure gap");
         }
         assert(document.documentElement.scrollWidth <= innerWidth, "overflow");
-        const id = count === 3 ? "120" : "e10";
+        const id = count === 3 ? "120" : count === 4 ? "e04" : "e10";
         assert(el("slider-" + id).valueAsNumber === (count === 3 ? 50 : 10), "initial");
         el("pause-" + id).click();
         el("preview").click();
@@ -111,7 +112,14 @@ async function exercise(count) {
         await tab(id);
         assert(el("limit-select").value === "12" && el("incident-host").textContent === id, "paired");
         await tab("47");
-        assert(el("limit-panel").hidden && !el("web-counters").hidden, "shared entry");
+        assert(!el("limit-panel").hidden && !el("web-counters").hidden && !el("relay-counters").hidden, "shared entry");
+        assert(el("incident-host").textContent === "47" && el("limit-select").value === "24", "primary isolated");
+        el("auto-enable").click();
+        await tick();
+        assert(el("primary-only").disabled && el("slider-115").disabled && !el("auto-disable").disabled, "automatic lock");
+        el("auto-disable").click();
+        await tick();
+        assert(!el("primary-only").disabled && el("automation-history").children.length === 2, "manual takeover");
         el("primary-only").click();
         await tick();
         el("rollout-confirm").click();
@@ -123,7 +131,7 @@ async function exercise(count) {
     }
 }
 
-for (const [count, width] of [[3, 1366], [10, 1366], [10, 375]]) {
+for (const [count, width] of [[3, 1366], [4, 375], [10, 1366], [10, 375]]) {
     test(`isolated Traffic UI: ${count} entries at ${width}px`, { skip: !process.env.CHROMIUM }, async t => {
         const html = page(count, exercise, count === 3);
         const server = createServer((req, res) => {

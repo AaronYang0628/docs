@@ -78,6 +78,12 @@ section { min-width: 0; margin-bottom: 18px; }
 #fleet-summary { margin-top: 12px; }
 #pool-pressure { margin-bottom: 8px; }
 #primary-mode { padding: 15px 20px; margin-bottom: 14px; }
+#automation { padding: 16px 20px; margin-bottom: 14px; }
+#automation p:not(:empty), #automation details { margin-top: 8px; }
+#automation summary { cursor: pointer; font-weight: 600; }
+#automation-history { padding: 0; list-style: none; }
+#automation-history li { display: block; padding: 9px 0; border-top: 1px solid var(--border); overflow-wrap: anywhere; }
+#automation-history small { display: block; margin-top: 4px; }
 #primary-mode p { margin-top: 6px; }
 #primary-mode p:empty { display: none; }
 #primary-bypass:not(:disabled) { color: white; border-color: #a63e19; background: #a63e19; }

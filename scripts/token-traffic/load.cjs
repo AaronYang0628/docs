@@ -18,7 +18,7 @@ function fields(item, keys, optional = []) {
     return result;
 }
 
-function summarize(data, now = Date.now(), primary = false) {
+function summarize(data, now = Date.now(), primary = false, shared = false) {
     if (!Number.isSafeInteger(data.at) || data.at > now + 5000 || now - data.at > 35000) {
         return { status: "stale" };
     }
@@ -36,7 +36,7 @@ function summarize(data, now = Date.now(), primary = false) {
     const errors = primary ? [] : ["rejected", "originFailures", "originRejected", "upstream", "invalid"];
     const samples = data.history.map(p => fields(p, ["at", "available", "edge", ...(primary ? [] : ["active", "limit"])],
         [...activity, "cpu", "rx", "tx", ...errors]));
-    if (!host.total || (!primary && (!edge.max || !direct.max)) || samples.at(-1).at !== host.at ||
+    if (!host.total || (!primary && (!edge.max || (!shared && !direct.max))) || samples.at(-1).at !== host.at ||
         samples.some((p, i) => p.available > host.total || p.cpu > 100 ||
             p.at < host.at - 3600000 || (i && p.at <= samples[i - 1].at))) throw new Error("invalid time series");
     const latest = samples.at(-1);
@@ -47,7 +47,7 @@ function summarize(data, now = Date.now(), primary = false) {
     }
     // HAProxy can report memory.max=max (represented by zero, not a zero-byte limit).
     const ratio = Math.max(1 - latest.available / host.total, edge.max ? edge.current / edge.max : 0,
-        direct ? direct.current / direct.max : 0);
+        direct?.max ? direct.current / direct.max : 0);
     const pressure = ratio >= 0.9 || host.pressure >= 10 ? "high" :
         ratio >= 0.8 || host.pressure >= 1 ? "watch" : "normal";
     const recent = samples.filter(p => host.at - p.at < 60000);
@@ -67,7 +67,7 @@ function summarize(data, now = Date.now(), primary = false) {
 async function load({ prefix, primary = false }) {
     try {
         const file = `${prefix}-load.json`;
-        return summarize(JSON.parse(await readFile(`/run/uptime-traffic/${file}`, "utf8")), Date.now(), primary);
+        return summarize(JSON.parse(await readFile(`/run/uptime-traffic/${file}`, "utf8")), Date.now(), primary, prefix === "p47");
     } catch (err) {
         if (err.code === "ENOENT") return { status: "unconfigured" };
         return { status: "unavailable" };
