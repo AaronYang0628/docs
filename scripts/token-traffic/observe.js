@@ -2,16 +2,19 @@
 
 const byId = id => document.getElementById(id);
 const time = at => new Date(at).toLocaleTimeString("zh-CN", { hour12: false });
-const summary = answers => answers.map(a => a.address).join("、") || "未收到应答";
+let aliases = {}, addressLabels = {};
+const nodeName = id => aliases[id] || id;
+const addressLabel = ip => addressLabels[ip] ? `${addressLabels[ip]}（${ip}）` : ip;
+const summary = answers => answers.map(a => addressLabel(a.address)).join("、") || "未收到应答";
 let expected = null;
 let previewing = false;
 let publishing = false, unlocked = false, lastWrite = null, confirmation = null;
 let writableConfig = false, viewerOnly = false, lastObservation = 0;
 let fleetRevision = null, nodes = [], addressesByNode = {}, sliders = {}, all47 = {}, colors = {};
 const dialog = byId("confirm-rollout");
-const ratio = weights => nodes.map(id => `${id} · ${weights[id]}%`).join(" / ");
+const ratio = weights => nodes.map(id => `${nodeName(id)} · ${weights[id]}%`).join(" / ");
 const changes = (from, to) => nodes.filter(id => from[id] !== to[id])
-    .map(id => `${id}：${from[id]}% → ${to[id]}%`).join("，");
+    .map(id => `${nodeName(id)}：${from[id]}% → ${to[id]}%`).join("，");
 byId("open-weights").onclick = () => byId("current-dns").scrollIntoView({ block: "start" });
 const currentWeights = () => lastWrite?.weights ?? expected;
 const same = (a, b) => a === b || !!a && !!b && Object.keys(a).length === nodes.length &&
@@ -34,14 +37,13 @@ function setFleet(fleet) {
     for (const id of nodes.filter(k => k !== "47")) {
         const row = text("div", "");
         row.className = "weight-edit " + colors[id];
-        const label = text("label", id), slider = document.createElement("input");
+        const label = text("label", nodeName(id)), slider = document.createElement("input");
         slider.id = label.htmlFor = "slider-" + id;
         Object.assign(slider, { type: "range", min: 0, max: 99, step: 1, value: 0, disabled: true, oninput: draft });
         const value = text("output", "—"), pause = text("button", "设为 0%");
         value.id = "draft-" + id;
         value.setAttribute("for", slider.id);
         pause.id = "pause-" + id;
-        pause.setAttribute("aria-label", `将 ${id} 的分流比例设为 0%`);
         pause.onclick = () => { slider.value = "0"; draft(); };
         sliders[id] = slider;
         row.append(label, slider, value, pause);
@@ -56,6 +58,31 @@ function setFleet(fleet) {
         }));
     }
     resetDraft();
+}
+
+function showNames(fleet, names) {
+    const changedFleet = fleetRevision !== fleet?.revision;
+    const next = names?.aliases ?? (changedFleet ? {} : aliases);
+    if (!changedFleet && nodes.every(id => next[id] === aliases[id])) {
+        aliases = next;
+        return;
+    }
+    aliases = next;
+    addressLabels = Object.fromEntries((fleet?.nodes ?? []).map(n => [n.address, aliases[n.id]]));
+    setFleet(fleet);
+    // A rename changes presentation only. Keep slider values and node keys,
+    // but never confirm a dialog showing a previous operator's labels.
+    if (dialog.open) dialog.close();
+    confirmation = null;
+    for (const [id, slider] of Object.entries(sliders)) {
+        slider.labels[0].textContent = nodeName(id);
+        byId("pause-" + id).setAttribute("aria-label", `将 ${nodeName(id)} 的分流比例设为 0%`);
+    }
+    for (const label of document.querySelectorAll("[data-primary]")) label.textContent = nodeName("47");
+    if (!changedFleet) {
+        byId("rollout-result").textContent = "";
+        draft();
+    }
 }
 
 function labels(container, tag, renderLabel) {
@@ -108,11 +135,11 @@ window.addEventListener("traffic-draft", ({ detail }) => {
         message.textContent = "现在还不能修改分流比例，请稍后刷新重试。";
         return;
     }
-    if (!same(expected, targetWeights()) && !confirm(`已有未确认的修改。要改用暂停 ${detail.id} 的方案吗？`)) return;
+    if (!same(expected, targetWeights()) && !confirm(`已有未确认的修改。要改用暂停 ${nodeName(detail.id)} 的方案吗？`)) return;
     setDraft(detail.target);
     message.textContent = "";
     byId("preview-result").textContent =
-        `暂停 ${detail.id} 的方案：${changes(expected, detail.target)}。仅预览，尚未生效。`;
+        `暂停 ${nodeName(detail.id)} 的方案：${changes(expected, detail.target)}。仅预览，尚未生效。`;
     byId("weights").scrollIntoView({ block: "start" });
 });
 
@@ -136,8 +163,8 @@ function rolloutControls() {
     byId("rollout-status").textContent = viewerOnly ? "只有授权的 Kuma 管理员可以修改分流比例。" :
         !unlocked ? "暂时无法修改 DNS。检查方案不会改变当前设置。" :
         !ready ? "暂时无法确认当前 DNS 设置，请刷新后再试。" :
-        lastWrite ? "DNS 已更新，页面数据稍后刷新。需要时仍可全部切回 47。" :
-        "全部切回后，DNS 只会返回 47。其他节点会继续处理已有连接和仍在使用旧地址的请求。";
+        lastWrite ? `DNS 已更新，页面数据稍后刷新。需要时仍可全部切回 ${nodeName("47")}。` :
+        `全部切回后，DNS 只会返回 ${nodeName("47")}。其他节点会继续处理已有连接和仍在使用旧地址的请求。`;
     if (confirmation && (!ready || !same(confirmation.expected, current))) {
         confirmation = null;
         dialog.close();
@@ -158,10 +185,10 @@ async function ask(target) {
     byId("confirm-to").textContent = "修改后：" + ratio(target);
     const paused = nodes.filter(id => from[id] > 0 && target[id] === 0);
     byId("confirm-note").textContent = same(target, all47) ?
-        "其他节点将暂停分流。请确认 47 的可用带宽足够。已有连接不会中断。" :
-        paused.length ? `DNS 将暂停向 ${paused.join("、")} 分流。使用旧地址的用户仍可能访问这些节点，请等连接结束后再停机。` :
+        `其他节点将暂停分流。请确认 ${nodeName("47")} 的可用带宽足够。已有连接不会中断。` :
+        paused.length ? `DNS 将暂停向 ${paused.map(nodeName).join("、")} 分流。使用旧地址的用户仍可能访问这些节点，请等连接结束后再停机。` :
         "DNS 将按新比例分配地址。受缓存和已有连接影响，实际请求量会逐步变化。";
-    byId("rollout-confirm").textContent = same(target, all47) ? "确认切回 47" : "确认修改";
+    byId("rollout-confirm").textContent = same(target, all47) ? `确认切回 ${nodeName("47")}` : "确认修改";
     dialog.showModal();
 }
 byId("rollout-apply").onclick = () => ask(targetWeights());
@@ -292,27 +319,27 @@ function showConfiguration(config, latest) {
     const confirmed = latest?.results.length === 2 && latest.results.every(r =>
         r.answers.length === 1 && allowed.includes(r.answers[0].address) &&
         (config?.ttl == null || config.ttl === r.answers[0].ttl));
-    byId("provider").textContent = primary ? "仅 47" : canary && next ? `加权 ${shares.join(" : ")}` : known ? "需复核" :
+    byId("provider").textContent = primary ? `仅 ${nodeName("47")}` : canary && next ? `加权 ${shares.join(" : ")}` : known ? "需复核" :
         config?.status === "stale" ? "采集超时" : "尚未确认";
     byId("provider").classList.toggle("warn", !primary && !canary);
-    labels("current-shares", "b", (id, i) => `${id} · ${known ? shares[i] + "%" : "—"}`);
+    labels("current-shares", "b", (id, i) => `${nodeName(id)} · ${known ? shares[i] + "%" : "—"}`);
     showShares("allocation", shares);
     byId("verified").textContent = known ? `AliDNS 读取于 ${time(config.observedAt)}` : "";
     byId("policy").textContent = known ?
         `权重解析${config.weighted === null ? "状态未知" : config.weighted ? "已启用" : "未启用"} · TTL ${config.ttl ?? "—"} 秒` :
         "暂时无法读取 DNS 设置。下方的查询结果仅供参考。";
-    byId("consistency").textContent = !known || !latest ? "未知" : primary && confirmed ? "两台均确认 47" :
+    byId("consistency").textContent = !known || !latest ? "未知" : primary && confirmed ? `两台均确认 ${nodeName("47")}` :
         canary && confirmed ? "应答地址和 TTL 符合预期" : "需复核";
     byId("drift").textContent = known && !next ? "暂时无法修改比例，请检查节点是否启用、比例总和与 DNS 缓存时间。" :
         known && latest && !confirmed ? "请复核权威 DNS 的应答地址和 TTL。" : "";
 }
 
-function render({ history, config, fleet, validations }) {
-    setFleet(fleet);
+function render({ history, config, fleet, validations, names }) {
+    showNames(fleet, names);
     window.dispatchEvent(new CustomEvent("traffic-fleet", { detail: { fleet, config, viewerOnly } }));
     byId("validations").replaceChildren(...(fleet?.nodes ?? []).filter(n => n.mode === "relay").map(({ id }) => {
         const at = validations[id];
-        return text("p", `${id} · ` + (at ?
+        return text("p", `${nodeName(id)} · ` + (at ?
             `检查通过 · ${new Date(at).toLocaleString("zh-CN", { hour12: false })}` : "暂无检查结果"));
     }));
     const latest = history.at(-1);
@@ -327,12 +354,12 @@ function render({ history, config, fleet, validations }) {
     byId("notice").textContent = partial ? "部分或全部权威 DNS 未返回有效样本。" : "";
     byId("asof").textContent = `DNS 采样于 ${time(latest.at)}`;
     byId("state").textContent = partial ? "数据不完整" : addresses.size === 1 ? "单地址" : "多地址";
-    byId("addresses").textContent = [...addresses].join("、") || "—";
+    byId("addresses").textContent = [...addresses].map(addressLabel).join("、") || "—";
     const samples = history.flatMap(r => r.results);
     const count = ip => samples.filter(r => r.answers.length === 1 && r.answers[0].address === ip).length;
     const counts = nodes.map(id => count(addressesByNode[id]));
     const valid = counts.reduce((sum, n) => sum + n, 0);
-    const label = (id, n) => `${id} · ${valid ? (100 * n / valid).toFixed(1) + "%" : "—"} (${n})`;
+    const label = (id, n) => `${nodeName(id)} · ${valid ? (100 * n / valid).toFixed(1) + "%" : "—"} (${n})`;
     labels("sample-shares", "span", (id, i) => label(id, counts[i]));
     byId("count").textContent = `${valid} 个有效样本`;
     showShares("split", valid ? counts.map(n => 100 * n / valid) : null);
@@ -353,8 +380,14 @@ function render({ history, config, fleet, validations }) {
     }));
 }
 
+let refreshNames = false;
+window.addEventListener("traffic-renamed", () => {
+    refreshNames = true;
+    refresh();
+});
 async function refresh() {
     if (byId("refresh").disabled || publishing) return;
+    refreshNames = false;
     byId("refresh").disabled = true;
     try {
         const [response, status] = await Promise.all([
@@ -378,6 +411,7 @@ async function refresh() {
         byId("state").textContent = "未知";
     } finally {
         byId("refresh").disabled = false;
+        if (refreshNames) refresh();
     }
 }
 // Reuse the current inventory on refresh so the active tab and draft survive.

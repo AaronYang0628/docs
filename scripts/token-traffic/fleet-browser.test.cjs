@@ -26,14 +26,43 @@ async function exercise(count) {
         await tick();
         assert(el("register-member").disabled === (count === 10), "slot limit");
         assert(document.documentElement.scrollWidth <= innerWidth, "members overflow");
+        const rename = async (id, name) => {
+            document.querySelector(`[data-rename="${id}"]`).click();
+            assert(el("alias-editor").open, "edit alias");
+            el("alias-input").value = name;
+            el("alias-save").click();
+            await tick();
+            assert(!el("alias-editor").open, "saved alias");
+        };
+        const alias = "杭州西湖节点-ABCDEFGHI";
+        await rename("115", alias);
+        for (const key of ["member-list", "host-115", "host-legend", "pool-pressure", "capacity-plan", "sliders",
+            "current-shares", "sample-shares", "validations", "incident-host", "draft", "compare-plots"]) {
+            assert(el(key).textContent.includes(alias), "missing alias: " + key);
+        }
+        assert(document.documentElement.scrollWidth <= innerWidth, "alias overflow");
+        el("pause-115").click();
+        await rename("47", "主站");
+        assert(el("primary-only").textContent.includes("主站") && el("slider-115").value === "0", "keep draft");
+        el("rollout-apply").click();
+        await tick();
+        assert(el("confirm-rollout").open && el("confirm-to").textContent.includes(`${alias} · 0%`) &&
+            el("confirm-note").textContent.includes(alias), "alias in confirmation");
+        el("rollout-cancel").click();
+        el("reset-draft").click();
+        await rename("115", "");
+        await rename("47", "");
+        assert(el("host-115").textContent.includes("115 · 压缩") && !el("current-shares").textContent.includes(alias), "restore IDs");
         if (count === 3) {
             el("member-ip").value = "192.0.2.4";
             el("register-member").click();
             await tick();
             assert(el("member-list").textContent.includes("e04") && !el("slider-e04"), "registration only");
+            await rename("e04", "备用节点");
+            assert(el("member-list").textContent.includes("备用节点") && !el("slider-e04"), "pending alias");
             document.querySelector('#member-list [data-slot="e04"]').click();
             await tick();
-            assert(!el("member-list").textContent.includes("e04"), "cancel reservation");
+            assert(!document.querySelector('[data-rename="e04"]'), "cancel reservation");
             document.querySelector('#member-list [data-slot="115"]').click();
             assert(el("slider-115").value === "0" && el("slider-120").value === "90", "drain draft");
             assert(el("preview-result").textContent.includes("115：40% → 0%，120：50% → 90%"), "pause details");
@@ -96,7 +125,7 @@ for (const [count, width] of [[3, 1366], [10, 1366], [10, 375]]) {
         t.after(() => server.close());
         const { stdout } = await promisify(execFile)(process.env.CHROMIUM, [
             "--headless", "--disable-background-networking", "--disable-gpu", "--no-first-run",
-            `--window-size=${width},900`, "--virtual-time-budget=2000", "--dump-dom",
+            `--window-size=${width},900`, "--virtual-time-budget=4000", "--dump-dom",
             `http://127.0.0.1:${server.address().port}/`,
         ], { timeout: 20000, maxBuffer: 4000000 });
         assert.equal(stdout.match(/<body>([^<]{1,160})<\/body>/)?.[1], "FLEET_OK");

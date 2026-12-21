@@ -86,12 +86,34 @@ function validCandidate(v) {
         Number.isInteger(v.mbps) && v.mbps >= 1 && v.mbps <= 10000;
 }
 
+function validAlias(name) {
+    return typeof name === "string" && name === name.trim() &&
+        /^[A-Za-z0-9\u3400-\u9fff][A-Za-z0-9\u3400-\u9fff _().·-]{0,15}$/u.test(name) &&
+        !/^(47|115|120|e\d{2}|[0-9.]+\.[0-9.]+)$/i.test(name);
+}
+
+// Only names for installed nodes are visible to viewers. A missing local
+// registry must never block monitoring or change the fleet revision.
+async function installedNames(fleet, call = request) {
+    if (!fleet) return null;
+    try {
+        return await members(call, (code, data) => code === 200 ? {
+            revision: data.revision,
+            aliases: Object.fromEntries(fleet.nodes.filter(n => data.aliases[n.id]).map(n => [n.id, data.aliases[n.id]])),
+        } : null, fleet, false);
+    } catch {
+        return null;
+    }
+}
+
 async function members(call, reply, fleet, post, v) {
     if (!fleet) return reply(503);
     const slot = /^e(?:0[4-9]|[1-9]\d)$/;
     if (post) {
         if (!v || !Number.isSafeInteger(v.revision) || v.revision < 1 ||
             !(v.action === "add" && Object.keys(v).length === 5 && validCandidate(v) ||
+              v.action === "rename" && Object.keys(v).length === 5 && typeof v.id === "string" &&
+                (slot.test(v.id) || fleet.nodes.some(n => n.id === v.id)) && (v.alias === "" || validAlias(v.alias)) ||
               v.action === "cancel" && Object.keys(v).length === 4 && typeof v.id === "string" && slot.test(v.id))) {
             return reply(400);
         }
@@ -111,9 +133,15 @@ async function members(call, reply, fleet, post, v) {
         seen.add(item.address);
         pending.push({ id: item.id, address: item.address, mbps: item.mbps });
     }
-    if (post && (v.action === "add" ? !pending.some(n => n.address === v.address && n.mbps === v.mbps) :
-        pending.some(n => n.id === v.id))) return reply(503);
-    return reply(200, { fleet: data.fleet, revision: data.revision, pending });
+    const ids = new Set([...fleet.nodes, ...pending].map(n => n.id));
+    const aliases = data.aliases ?? {};
+    if (typeof aliases !== "object" || Array.isArray(aliases) ||
+        Object.entries(aliases).some(([id, name]) => !ids.has(id) || !validAlias(name)) ||
+        new Set(Object.values(aliases).map(name => name.toLowerCase())).size !== Object.keys(aliases).length) return reply(503);
+    if (post && (v.action === "add" && !pending.some(n => n.address === v.address && n.mbps === v.mbps) ||
+        v.action === "cancel" && pending.some(n => n.id === v.id) ||
+        v.action === "rename" && (!ids.has(v.id) || (aliases[v.id] ?? "") !== v.alias))) return reply(503);
+    return reply(200, { fleet: data.fleet, revision: data.revision, pending, aliases });
 }
 
 async function input(req) {
@@ -121,6 +149,7 @@ async function input(req) {
         !/^\d{1,4}$/.test(req.headers["content-length"] || "") || req.headers["transfer-encoding"]) return null;
     let body = "";
     try {
+        req.setEncoding("utf8");
         for await (const chunk of req) {
             body += chunk;
             if (body.length > 1024) return null;
@@ -195,4 +224,4 @@ async function administer(req, res, route, call = request, fleet = null) {
     }
 }
 
-module.exports = { preflight, administer };
+module.exports = { preflight, administer, installedNames };

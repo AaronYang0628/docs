@@ -3,7 +3,7 @@
 // Read-only planning. No DOM, credentials, timers, RPC, or automatic writes.
 // The series schema comes from summarize() in load.cjs. A 20 min window is
 // two configured TTLs; it does not imply the allocation was stable that long.
-function capacityPlan(fleet, weights, hosts, now = Date.now()) {
+function capacityPlan(fleet, weights, hosts, now = Date.now(), name = id => id) {
     const stats = {};
     const active = fleet.nodes.filter(n => n.dns && weights?.[n.id] > 0);
     const p95 = values => values.sort((a, b) => a - b)[Math.ceil(values.length * 0.95) - 1];
@@ -35,9 +35,9 @@ function capacityPlan(fleet, weights, hosts, now = Date.now()) {
     }
     const hold = reason => ({ stats, reason, target: null });
     if (!weights || !active.length) return hold("正在读取当前分流比例");
-    const missing = active.filter(n => !stats[n.id]).map(n => n.id);
+    const missing = active.filter(n => !stats[n.id]).map(n => name(n.id));
     if (missing.length) return hold(`${missing.join("、")} 的负载数据还不完整，收集满 20 分钟后再给出建议`);
-    const issues = active.filter(n => !stats[n.id].healthy).map(n => `${n.id} ${stats[n.id].issue}`);
+    const issues = active.filter(n => !stats[n.id].healthy).map(n => `${name(n.id)} ${stats[n.id].issue}`);
     if (issues.length) return hold(`${issues.join("；")}。暂时不建议调整比例`);
     // 47 is shared with other sites. It can shed traffic but is never a
     // receiver in an automatic recommendation. Never revive paused nodes.
@@ -58,8 +58,8 @@ function capacityPlan(fleet, weights, hosts, now = Date.now()) {
         target[candidates[0].id]++;
         target[from]--;
     }
-    if (target[from] === weights[from]) return hold(`${from} 较忙，其他节点暂时无法分担`);
-    return { stats, target, reason: `${from} 较忙，建议将它的比例下调 ${weights[from] - target[from]} 个百分点` };
+    if (target[from] === weights[from]) return hold(`${name(from)} 较忙，其他节点暂时无法分担`);
+    return { stats, target, reason: `${name(from)} 较忙，建议将它的比例下调 ${weights[from] - target[from]} 个百分点` };
 }
 
 // The relay metrics are whole-interface measurements, including VPC traffic.

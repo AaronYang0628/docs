@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const { Readable } = require("node:stream");
 const { randomUUID } = require("node:crypto");
 const { projectFleet, resources, dnsIds } = require("./fleet.cjs");
-const { administer, preflight } = require("./control.cjs");
+const { administer, preflight, installedNames } = require("./control.cjs");
 const { project } = require("./configuration.cjs");
 const { capacityPlan, relayCapacity, drainDraft } = require("./capacity.js");
 
@@ -105,6 +105,28 @@ test("a pending slot has no DNS identity, no SSH inputs and must match both revi
     assert.equal((await invalid({ ...req, fleet: "a".repeat(64) })).code, 409);
     assert.equal((await invalid(req, async () => ({ code: 200, data: { fleet: revision, revision: 1, pending } }))).code, 503);
     assert.equal((await invalid({ action: "cancel", id: "120", revision: 2, fleet: revision })).code, 400);
+});
+
+test("operator renames use stable IDs and viewer projection excludes all pending metadata", async () => {
+    const small = projectFleet({ revision, nodes: nodes.slice(0, 3) });
+    const req = { action: "rename", id: "115", alias: "杭州 A", revision: 2, fleet: revision };
+    const data = { fleet: revision, revision: 3, pending: [{ id: "e04", address: "11.22.33.44", mbps: 3 }],
+        aliases: { "115": "杭州 A", e04: "备用节点" } };
+    const rpc = async (socket, path, input) => {
+        assert.deepEqual([socket, path], ["members", "/members"]);
+        if (input) assert.deepEqual(input, req);
+        return { code: 200, data };
+    };
+    assert.equal((await send("members", req, rpc, small)).code, 200);
+    assert.deepEqual(await installedNames(small, rpc), { revision: 3, aliases: { "115": "杭州 A" } });
+    for (const alias of ["120", "E04", "<b>test", "47.1.2.3", "a\nb", "x".repeat(17)]) {
+        assert.equal((await send("members", { ...req, alias }, assert.fail, small)).code, 400);
+    }
+    data.aliases["115"] = "其他";
+    assert.equal((await send("members", req, rpc, small)).code, 503);
+    data.aliases["115"] = "备用节点";
+    assert.equal(await installedNames(small, rpc), null);
+    assert.equal(await installedNames(small, async () => { throw Error(); }), null);
 });
 
 test("drain keeps 47 and paused nodes fixed and refuses stale, saturated or unhealthy recipients", () => {

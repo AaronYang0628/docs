@@ -16,6 +16,7 @@ function simulate(count) {
     const settings = Object.fromEntries(ids.slice(1).map(id => [id, { limit: 24, revision: 1, synced: true }]));
     let at = Date.now();
     let pending = [], nextSlot = count + 1, version = 1;
+    const aliases = {};
     const reply = (data, status = 200) => Response.json(data, { status });
     function metrics(i) {
         const limit = settings[ids[i]]?.limit;
@@ -47,6 +48,7 @@ function simulate(count) {
                     return { name: `ns${j + 1}.example.invalid`, answers: [{ address: n.address, ttl: 600 }], ms: 12 + j };
                 }) }));
             return reply({ fleet: { nodes, revision }, history, validations: {},
+                names: { revision: version, aliases: Object.fromEntries(ids.filter(k => aliases[k]).map(k => [k, aliases[k]])) },
                 config: { status: active.length === 1 ? "primary" : "canary", fleet: revision,
                     weighted: true, ttl: 600, observedAt: at, weights, shares: weights } });
         }
@@ -58,10 +60,16 @@ function simulate(count) {
                         return reply({}, 400);
                     }
                     pending.push({ id: `e${String(nextSlot++).padStart(2, "0")}`, address: data.address, mbps: data.mbps });
-                } else pending = pending.filter(n => n.id !== data.id);
+                } else if (data.action === "rename") {
+                    if (data.alias) aliases[data.id] = data.alias;
+                    else delete aliases[data.id];
+                } else {
+                    pending = pending.filter(n => n.id !== data.id);
+                    delete aliases[data.id];
+                }
                 version++;
             }
-            return reply({ fleet: revision, revision: version, pending });
+            return reply({ fleet: revision, revision: version, pending, aliases });
         }
         if (path === "rollout" && !data) return reply({ enabled: true, fleet: revision });
         if (path === "rollout" || path === "preview") {

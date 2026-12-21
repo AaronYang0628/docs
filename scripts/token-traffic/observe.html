@@ -54,7 +54,7 @@
         <p id="incident-coverage" class="metrics-note"></p>
         <ol id="incident-list" aria-label="异常区间，最新在前"></ol>
         <button id="incident-more" hidden>加载更多</button>
-        <p class="metrics-note">约 10 秒一个区间，两端可能记录同一请求。候选 ID 来自共享 Ingress 同期唯一匹配的异常，不能确认走了 115。忽略 HTTP 400，保留 499。入口压缩失败暂无独立计数。</p>
+        <p class="metrics-note">约 10 秒一个区间，两端可能记录同一请求。候选 ID 来自共享 Ingress 同期唯一匹配的异常，不能确认经过了该节点。忽略 HTTP 400，保留 499。入口压缩失败暂无独立计数。</p>
       </details>
       <div id="comparison">
         <div class="row trend-title">
@@ -93,7 +93,7 @@
           </div>
         </div>
         <div id="compare-plots" class="load-plots"></div>
-        <p class="metrics-note">整机指标包含机器上的所有服务。47 为共享 Web 入口，443 连接数不能换算成 Sub2API 请求量。请切换至单机页查看各自的入口指标。</p>
+        <p class="metrics-note">整机指标包含机器上的所有服务。<span data-primary>主入口</span> 为共享 Web 入口，443 连接数不能换算成 Sub2API 请求量。请切换至单机页查看各自的入口指标。</p>
       </div>
       <div id="metric-body" hidden>
         <div class="row trend-title"><h2 id="metric-title"></h2></div>
@@ -166,18 +166,29 @@
       </section>
       <section id="weights">
         <div class="row"><h2>调整分流比例</h2><strong class="badge locked" id="control-state">正在检查</strong></div>
-        <p id="reason">拖动滑块分配比例，剩余部分给 47（至少 1%）。设为 0% 可暂停，调高比例即可恢复。确认前不会生效。</p>
+        <p id="reason">拖动滑块分配比例，剩余部分给 <span data-primary>主入口</span>（至少 1%）。设为 0% 可暂停，调高比例即可恢复。确认前不会生效。</p>
         <div id="sliders"></div>
         <div class="row"><b id="draft">—</b><button id="reset-draft" disabled>撤销修改</button></div>
         <div class="pair"><button id="preview" disabled>检查方案</button><button id="rollout-apply" class="primary" disabled>下一步：确认修改</button></div>
         <p id="preview-result" role="status"></p>
         <p id="rollout-result" role="status"></p>
         <hr>
-        <button id="primary-only" class="wide" disabled>全部切回 47</button>
+        <button id="primary-only" class="wide" disabled>全部切回 <span data-primary>主入口</span></button>
         <p id="rollout-status">正在检查能否修改…</p>
       </section>
     </div>
-    <dialog id="confirm-rollout" aria-labelledby="confirm-heading">
+  <dialog id="alias-editor" aria-labelledby="alias-heading">
+    <form id="alias-form">
+      <h2 id="alias-heading">设置节点别名</h2>
+      <p id="alias-target"></p>
+      <label for="alias-input">显示名称</label>
+      <input id="alias-input" maxlength="16" placeholder="例如：杭州一号" autocomplete="off" autofocus>
+      <small>最多 16 个字符，所有查看者都能看到。留空保存可恢复编号，SSH 和分流设置不受影响。</small>
+      <p id="alias-error" class="warn" role="alert"></p>
+      <div class="pair"><button id="alias-cancel" type="button">取消</button><button id="alias-save" type="submit" class="primary">保存</button></div>
+    </form>
+  </dialog>
+  <dialog id="confirm-rollout" aria-labelledby="confirm-heading">
     <h2 id="confirm-heading">确认修改 DNS 分流比例？</h2>
     <p>token.72602.space · DNS 缓存时间 10 分钟</p>
       <p id="confirm-from"></p>
@@ -198,7 +209,7 @@
         </div>
         <hr>
         <p id="missing"></p>
-        <p>DNS 应答比例不代表业务请求量。47 的全站 443 连接数不能用于计算各入口的 Token 请求占比。</p>
+        <p>DNS 应答比例不代表业务请求量。<span data-primary>主入口</span> 的全站 443 连接数不能用于计算各入口的 Token 请求占比。</p>
       </section>
       <section>
         <div class="row"><h2>权威 DNS</h2><small>耗时仅指 DNS 查询</small></div>

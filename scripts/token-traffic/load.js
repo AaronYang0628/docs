@@ -99,7 +99,7 @@
         const period = find("incident-period");
         const coverage = find("incident-coverage");
         const id = relays[view] ? view : Object.keys(relays)[0];
-        find("incident-host").textContent = id;
+        find("incident-host").textContent = nodeName(id);
         const data = relays[id].incidents;
         list.replaceChildren();
         more.hidden = true;
@@ -214,7 +214,7 @@
         if (!node) return;
         const { setting, writing, pending } = node;
         const data = hosts[view];
-        find("limit-title").textContent = `${view} · 并发上限`;
+        find("limit-title").textContent = `${nodeName(view)} · 并发上限`;
         select.value = node.draft ?? "";
         const ready = data && setting?.synced && setting.limit === data.latest.limit &&
             setting.limit === data.totals.originLimit;
@@ -254,7 +254,7 @@
         if (!node || node.writing || find("limit-apply").disabled || !node.setting?.synced) return;
         const { setting } = node;
         const limit = Number(select.value), revision = setting.revision;
-        if (!confirm(`将 ${id} 与回源端并发上限从 ${setting.limit} 调整为 ${limit}？已有请求会继续。`)) return;
+        if (!confirm(`将 ${nodeName(id)} 与回源端并发上限从 ${setting.limit} 调整为 ${limit}？已有请求会继续。`)) return;
         node.writing = true;
         node.result = "正在保存并等待网关确认…";
         showLimit();
@@ -282,7 +282,7 @@
     function compareCard(id, data, budget) {
         const card = find("host-" + id);
         const title = make("div", "", "row");
-        title.append(make("h2", `${id} · ${relays[id] ? "压缩" : "常规"}入口`, colors[id]));
+        title.append(make("h2", `${nodeName(id)} · ${relays[id] ? "压缩" : "常规"}入口`, colors[id]));
         card.replaceChildren(title);
         const { address, dns, mbps, plannedMbps } = entries[id];
         const allocation = !dns ? "待接入" : !shares ? "权重未知" : shares[id] ? `DNS ${shares[id]}%` : "已暂停";
@@ -325,7 +325,7 @@
                 (typeof value === "number" && value > 0) || value === "异常" ? "fault" : ""));
             stats.append(cell);
         }
-        card.append(stats, make("p", relays[id] ? `错误按各进程本次启动累计 · 在「${id} · 压缩」查看明细和调整并发` :
+        card.append(stats, make("p", relays[id] ? `错误按各进程本次启动累计 · 在「${nodeName(id)} · 压缩」查看明细和调整并发` :
             "全站 443 连接包含其他站点，不能换算为 Sub2API 请求数。"));
     }
 
@@ -343,11 +343,11 @@
             const high = sorted[0], low = sorted.at(-1);
             for (const [id, title] of [[high, "负载最高"], [low, "负载最低"]]) {
                 const s = stats[id];
-                item(`${title} · ${id}`, percent(100 * s.pressure), `出站 ${rate(s.tx)} · 并发 ${s.used}/${s.limit}`);
+                item(`${title} · ${nodeName(id)}`, percent(100 * s.pressure), `出站 ${rate(s.tx)} · 并发 ${s.used}/${s.limit}`);
             }
-            item("负载差距", `${(spread * 100).toFixed(1)} 个百分点`, `${high} 与 ${low}`);
+            item("负载差距", `${(spread * 100).toFixed(1)} 个百分点`, `${nodeName(high)} 与 ${nodeName(low)}`);
             const s = stats[low];
-            item(`${low} · 估算出站余量`, rate(Math.max(0, s.budget - s.tx)), `规划带宽 ${rate(s.budget)}`);
+            item(`${nodeName(low)} · 估算出站余量`, rate(Math.max(0, s.budget - s.tx)), `规划带宽 ${rate(s.budget)}`);
         }
         find("pool-note").textContent = !weights ? "正在读取 DNS 分流比例。" : count < 2 ?
             "至少需要两台正在分流的压缩节点才能对比负载。" : spread === null ?
@@ -358,10 +358,10 @@
         if (!fleet) return;
         showPressure();
         const live = Object.entries(hosts).filter(([, data]) => data);
-        const { stats, target, reason } = capacityPlan(fleet, weights, hosts);
+        const { stats, target, reason } = capacityPlan(fleet, weights, hosts, Date.now(), nodeName);
         find("capacity-plan").textContent = `分流建议（近 20 分钟）：${reason}` + (target ?
             "：" + Object.keys(target).filter(id => weights[id] !== target[id])
-                .map(id => `${id} ${weights[id]}% → ${target[id]}%`).join("，") + "。请先确认后端能承接这些请求。建议不会自动生效。" : "。");
+                .map(id => `${nodeName(id)} ${weights[id]}% → ${target[id]}%`).join("，") + "。请先确认后端能承接这些请求。建议不会自动生效。" : "。");
         for (const id of Object.keys(entries)) compareCard(id, hosts[id], stats[id]);
         const charts = find("compare-plots");
         charts.replaceChildren();
@@ -402,7 +402,7 @@
                 path.setAttribute("fill", "none");
                 svg.append(path);
                 const value = index === 4 ? Math.min(...rows.map(r => r[4])) : peaks[i];
-                legend.append(make("small", `${id} ${index === 4 ? "最低" : "峰值"} ${value === null ? "—" : format(value)}`, color));
+                legend.append(make("small", `${nodeName(id)} ${index === 4 ? "最低" : "峰值"} ${value === null ? "—" : format(value)}`, color));
             });
             container.append(heading, svg, legend);
             charts.append(container);
@@ -429,7 +429,7 @@
 
     function relay(data) {
         const { direct, totals, latest, interval } = data;
-        put("title", `${view} · 压缩入口`);
+        put("title", `${nodeName(view)} · 压缩入口`);
         put("scope", "网关 HTTP 请求数包含网页、模型列表、推理和健康检查。");
         put("process", "压缩网关内存");
         put("rpm", interval ? `${number(interval.requests)} 次${interval.complete ? "" : "（部分）"}` : "—");
@@ -455,7 +455,7 @@
     }
 
     function web({ totals, latest, interval, tcp }) {
-        put("title", "47 · HAProxy 全站 HTTPS");
+        put("title", `${nodeName(view)} · HAProxy 全站 HTTPS`);
         put("scope", "443 由多个域名共用，TLS 透传。这里统计 TCP 连接，不是 Sub2API 的 HTTP 请求。");
         put("process", "HAProxy 内存");
         put("connections", interval ? `${number(interval.connections)} 条${interval.complete ? "" : "（部分）"}` : "—");
@@ -519,7 +519,7 @@
         const messages = [];
         for (const id of visible) {
             const warning = hosts[id] ? warnings(hosts[id]) : "没有最近 35 秒内的有效快照。";
-            if (warning) messages.push(`${id}：${warning}`);
+            if (warning) messages.push(`${nodeName(id)}：${warning}`);
         }
         put("warning", messages.join(" "));
         put("time", both ? "每 10 秒采集" : hosts[view] ? `采样于 ${clock(hosts[view].at)}` : "");
@@ -587,14 +587,14 @@
             if (mode === "relay") relays[id] = {
                 prefix: `nodes/${fleet.revision}/${id}/`, setting: null, pending: null, writing: false, result: "",
             };
-            const tab = make("button", `${id} · ${relays[id] ? "压缩" : "常规"}`, colors[id]);
+            const tab = make("button", "", colors[id]);
             tab.dataset.view = id;
             tabs.push(tab);
             bar.append(tab);
             const card = make("div", "", "compare-card " + colors[id]);
             card.id = "host-" + id;
             cards.append(card);
-            find("host-legend").append(make("span", "● " + id, colors[id]));
+            find("host-legend").append(make("span", "", colors[id]));
         }
         const planned = fleet.nodes.filter(n => n.dns).reduce((sum, n) => sum + n.plannedMbps, 0);
         find("fleet-summary").textContent = `${fleet.nodes.length} 台入口 · ${Object.keys(relays).length} 台压缩 · ` +
@@ -627,6 +627,11 @@
             window.dispatchEvent(new CustomEvent("traffic-capacity", { detail: null }));
         }
         if (!detail.fleet || detail.fleet.revision !== fleet?.revision) install(detail.fleet);
+        for (const [i, tab] of tabs.slice(1).entries()) {
+            const id = tab.dataset.view;
+            tab.textContent = `${nodeName(id)} · ${relays[id] ? "压缩" : "常规"}`;
+            find("host-legend").children[i].textContent = "● " + nodeName(id);
+        }
         refreshLoad();
     });
 })();
