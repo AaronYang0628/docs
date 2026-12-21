@@ -70,9 +70,22 @@ async function exercise(count) {
             assert(el("member-list").textContent.includes("e04") && !el("slider-e04"), "registration only");
             await rename("e04", "备用节点");
             assert(el("member-list").textContent.includes("备用节点") && !el("slider-e04"), "pending alias");
+            document.querySelector('[data-task="preflight"]').click();
+            await tick();
+            assert(el("member-list").textContent.includes("预检通过"), "preflight result");
             document.querySelector('#member-list [data-slot="e04"]').click();
             await tick();
             assert(!document.querySelector('[data-rename="e04"]'), "cancel reservation");
+            el("member-ip").value = "192.0.2.5";
+            el("register-member").click();
+            await tick();
+            document.querySelector('[data-task="preflight"]').click();
+            await tick();
+            document.querySelector('[data-task="deploy"]').click();
+            await tick();
+            assert(el("member-list").textContent.includes("健康验收通过") && !el("slider-e05") &&
+                !document.querySelector('[data-slot="e05"]'), "healthy, locked, no DNS");
+            assert(document.documentElement.scrollWidth <= innerWidth, "commissioning overflow");
             document.querySelector('#member-list [data-slot="115"]').click();
             assert(el("slider-115").value === "0" && el("slider-120").value === "90", "drain draft");
             assert(el("preview-result").textContent.includes("115：40% → 0%，120：50% → 90%"), "pause details");

@@ -97,7 +97,7 @@
         <p class="metrics-note" id="pool-note"></p>
         <div id="members" hidden>
           <div class="row"><h3>节点管理</h3><button id="close-members">收起</button></div>
-          <p class="metrics-note">维护节点前，先预览它的流量会分给谁。确认后才会调整 DNS，正在处理的请求会继续。</p>
+          <p class="metrics-note">登记 → 环境预检 → 一键部署 → 健康验收 → 启用分流。部署后先验证，不会自动修改 DNS。</p>
           <div id="member-list"></div>
           <div class="row" id="member-add">
             <label>公网 IPv4 <input id="member-ip" type="text" inputmode="decimal" maxlength="15" placeholder="新 ECS 公网 IP"></label>
@@ -105,7 +105,7 @@
             <button class="primary" id="register-member" disabled>登记新节点</button>
           </div>
           <p id="member-message" role="status"></p>
-          <small>登记后会分配节点编号。运维完成部署和检查后，才能给它分配流量。要移除节点，请先暂停分流，等旧连接结束后再交给运维移除。</small>
+          <small>新机需要运维绑定 SSH 别名、主机指纹及安装包。健康验收后，完成正式清单及 DNS 记录绑定才能预览启用。移除节点请先暂停分流，等待旧连接结束。</small>
         </div>
         <div id="fleet-summary" class="metrics-note"></div>
         <div id="capacity-plan" class="metrics-note" role="status"></div>

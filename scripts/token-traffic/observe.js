@@ -129,8 +129,9 @@ function resetDraft() {
 
 window.addEventListener("traffic-draft", ({ detail }) => {
     const message = byId("member-message");
+    const action = detail.enable ? "启用" : "暂停";
     if (automatic?.enabled || switching) {
-        message.textContent = "请先在页面顶部手动接管，再预览暂停方案。";
+        message.textContent = `请先在页面顶部手动接管，再预览${action}方案。`;
         return;
     }
     if (viewerOnly || !writableConfig || !unlocked || !expected || lastWrite || publishing || previewing ||
@@ -139,11 +140,11 @@ window.addEventListener("traffic-draft", ({ detail }) => {
         message.textContent = "现在还不能修改分流比例，请稍后刷新重试。";
         return;
     }
-    if (!same(expected, targetWeights()) && !confirm(`已有未确认的修改。要改用暂停 ${nodeName(detail.id)} 的方案吗？`)) return;
+    if (!same(expected, targetWeights()) && !confirm(`已有未确认的修改。要改用${action} ${nodeName(detail.id)} 的方案吗？`)) return;
     setDraft(detail.target);
     message.textContent = "";
     byId("preview-result").textContent =
-        `暂停 ${nodeName(detail.id)} 的方案：${changes(expected, detail.target)}。仅预览，尚未生效。`;
+        `${action} ${nodeName(detail.id)} 的方案：${changes(expected, detail.target)}。仅预览，尚未生效。`;
     byId("weights").scrollIntoView({ block: "start" });
 });
 

@@ -291,7 +291,7 @@
         title.append(make("h2", `${nodeName(id)} · ${type}`, colors[id]));
         card.replaceChildren(title);
         const { address, dns, mbps, plannedMbps } = entries[id];
-        const allocation = !dns ? "待接入" : !shares ? "权重未知" : shares[id] ? `DNS ${shares[id]}%` : "已暂停";
+        const allocation = !dns ? "仅监控 · 未加入 DNS" : !shares ? "权重未知" : shares[id] ? `DNS ${shares[id]}%` : "已暂停";
         card.append(make("small", `${address} · ${allocation}` +
             (mbps !== plannedMbps ? ` · 应急 ${mbps}M / 规划 ${plannedMbps}M` : ""), "node-meta"));
         if (budget) card.append(make("small", `20 分钟出站 P95 · ${rate(budget.tx)} · 规划带宽的 ${percent(budget.tx * 100 / plannedMbps)}`,

@@ -110,12 +110,14 @@ async function installedNames(fleet, call = request) {
 async function members(call, reply, fleet, post, v) {
     if (!fleet) return reply(503);
     const slot = /^e(?:0[4-9]|[1-9]\d)$/;
+    const tasks = ["preflight", "deploy", "verify"];
     if (post) {
         if (!v || !Number.isSafeInteger(v.revision) || v.revision < 1 ||
             !(v.action === "add" && Object.keys(v).length === 5 && validCandidate(v) ||
               v.action === "rename" && Object.keys(v).length === 5 && typeof v.id === "string" &&
                 (slot.test(v.id) || fleet.nodes.some(n => n.id === v.id)) && (v.alias === "" || validAlias(v.alias)) ||
-              v.action === "cancel" && Object.keys(v).length === 4 && typeof v.id === "string" && slot.test(v.id))) {
+              (v.action === "cancel" || tasks.includes(v.action)) &&
+                Object.keys(v).length === 4 && typeof v.id === "string" && slot.test(v.id))) {
             return reply(400);
         }
         if (v.fleet !== fleet.revision) return reply(409);
@@ -142,7 +144,21 @@ async function members(call, reply, fleet, post, v) {
     if (post && (v.action === "add" && !pending.some(n => n.address === v.address && n.mbps === v.mbps) ||
         v.action === "cancel" && pending.some(n => n.id === v.id) ||
         v.action === "rename" && (!ids.has(v.id) || (aliases[v.id] ?? "") !== v.alias))) return reply(503);
-    return reply(200, { fleet: data.fleet, revision: data.revision, pending, aliases });
+    const jobs = {};
+    if (data.jobs !== undefined) {
+        if (!data.jobs || typeof data.jobs !== "object" || Array.isArray(data.jobs)) return reply(503);
+        for (const [id, job] of Object.entries(data.jobs)) {
+            if (!pending.some(n => n.id === id) || !tasks.includes(job?.action) ||
+                !Number.isSafeInteger(job.at) || job.at < 1 ||
+                !["queued", "running", "unbound", "identity", "environment", "expired", "ready",
+                    "review", "unverified", "healthy"].includes(job.status)) return reply(503);
+            jobs[id] = { action: job.action, status: job.status, at: job.at };
+        }
+    }
+    if (post && tasks.includes(v.action) && (jobs[v.id]?.action !== v.action || jobs[v.id]?.status !== "queued")) {
+        return reply(503);
+    }
+    return reply(200, { fleet: data.fleet, revision: data.revision, pending, aliases, jobs });
 }
 
 async function autoDNS(call, reply, fleet, post, v) {

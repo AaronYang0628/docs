@@ -18,6 +18,7 @@ function simulate(count) {
     let at = Date.now();
     let pending = [], nextSlot = count + 1, version = 1;
     const aliases = {};
+    const jobs = {};
     let compressed = false;
     const reply = (data, status = 200) => Response.json(data, { status });
     function metrics(i, web = false) {
@@ -81,13 +82,18 @@ function simulate(count) {
                 } else if (data.action === "rename") {
                     if (data.alias) aliases[data.id] = data.alias;
                     else delete aliases[data.id];
-                } else {
+                } else if (["preflight", "deploy", "verify"].includes(data.action)) {
+                    if (!pending.some(n => n.id === data.id) ||
+                        (data.action === "deploy" && jobs[data.id]?.status !== "ready")) return reply({}, 409);
+                    jobs[data.id] = { action: data.action, status: data.action === "preflight" ? "ready" : "healthy", at };
+                } else if (data.action === "cancel") {
                     pending = pending.filter(n => n.id !== data.id);
                     delete aliases[data.id];
-                }
+                    delete jobs[data.id];
+                } else return reply({}, 400);
                 version++;
             }
-            return reply({ fleet: revision, revision: version, pending, aliases });
+            return reply({ fleet: revision, revision: version, pending, aliases, jobs });
         }
         if (path === "rollout" && !data) return reply({ enabled: true, fleet: revision });
         if (path === "rollout" || path === "preview") {

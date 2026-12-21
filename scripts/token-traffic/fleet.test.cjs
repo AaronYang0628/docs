@@ -150,6 +150,21 @@ test("a pending slot has no DNS identity, no SSH inputs and must match both revi
     assert.equal((await invalid({ action: "cancel", id: "120", revision: 2, fleet: revision })).code, 400);
 });
 
+test("onboarding uses only pending slots and strips worker-only fields", async () => {
+    const small = projectFleet({ revision, nodes: nodes.slice(0, 3) });
+    const req = { action: "preflight", id: "e04", fleet: revision, revision: 3 };
+    const pending = [{ id: "e04", address: "11.22.33.44", mbps: 3 }];
+    const job = { action: req.action, status: "queued", at: Date.now() };
+    const rpc = async () => ({ code: 200, data: { fleet: revision, revision: 4, pending,
+        jobs: { e04: { ...job, plan: "private", token: "private" } } } });
+    for (const extra of [{ alias: "ecs-99" }, { command: "id" }, { id: "47" }, { action: "claim" }]) {
+        assert.equal((await send("members", { ...req, ...extra }, assert.fail, small)).code, 400);
+    }
+    assert.deepEqual((await send("members", req, rpc, small)).body.jobs, { e04: job });
+    assert.deepEqual(await installedNames(small, rpc), { revision: 4, aliases: {} });
+    assert.equal((await send("members", { ...req, action: "deploy" }, rpc, small)).code, 503);
+});
+
 test("operator renames use stable IDs and viewer projection excludes all pending metadata", async () => {
     const small = projectFleet({ revision, nodes: nodes.slice(0, 3) });
     const req = { action: "rename", id: "115", alias: "杭州 A", revision: 2, fleet: revision };
