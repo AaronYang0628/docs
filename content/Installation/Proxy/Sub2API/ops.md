@@ -558,7 +558,7 @@ unset SUB2API_API_TOKEN MODEL_ID
 ### Sub2API Helper
 
 The current Helper image is
-`ghcr.io/aaronyang0628/sub2api-helper:sha-5472a5479fc6e21f79957e617a0f7264f1d180fb`
+`ghcr.io/aaronyang0628/sub2api-helper:sha-470ca2754ae3ea2760e71d2acfd8b2a444a86a6f`
 (GitOps commit `6b4848302f7e5e4fb74e6b00681c9b925e0238bd`). Its verified OCI
 index digest is
 `sha256:cc90a38bc755cc177eb410ebb4e7f09747eea0bd88fc542f955d18a7e6d9022a`; the
@@ -1481,6 +1481,42 @@ For deployment rollback, revert GitOps commit
 recovery is needed, restore a pre-upgrade snapshot and pair it with the old
 image; see the
 [upstream Helper recovery guidance](https://github.com/AaronYang0628/sub2api-helper/blob/5472a5479fc6e21f79957e617a0f7264f1d180fb/docs/deployment.md#upgrade-and-rollback).
+
+#### Verified Helper deployment: 2026-12-22
+
+Helper source commit
+[`470ca2754ae3ea2760e71d2acfd8b2a444a86a6f`](https://github.com/AaronYang0628/sub2api-helper/commit/470ca2754ae3ea2760e71d2acfd8b2a444a86a6f)
+(`0.2.30`), released at `2026-12-22T03:47:59Z`, reconciles model deductions
+and compares group fees at original subscription prices. Test and build run
+`50966297525` and aligned release publish run `50967850830` succeeded. The OCI
+index digest is
+`sha256:28c7e7e51b81a3de38ee76e4283db9e60bdd35879f9a5265bd903dcf3839bfdd`;
+the amd64 manifest is
+`sha256:f42d21b5e2ab8959735f1c999777b3ce606475f2d5d4745d421a8cdbafa8f11a`.
+GitOps commit `5dd972124180b67be3087c2f48cea2fc64532939` changed only the Helper
+image from the prior `sha-5472a5479fc6e21f79957e617a0f7264f1d180fb` tag.
+The source diff changes only the group-costs UI and adds no database schema
+change; `idx_cashbook_subscriptions` remains.
+
+The protected pre-upgrade archive
+`/home/aaron/Ops/backups/sub2api-helper/preupgrade-20261222T041600Z.tar`
+is mode `600`, 11,816,960 bytes, SHA-256
+`3b8400cfc901e334181717633fe7344bdb2c73fa418b8e59cbf2b155787c292b`. It passed
+SQLite integrity validation and contains the database, matching key, and price
+catalog cache. Its consistent snapshot recorded one running gallery job and
+round, with zero running benchmarks.
+
+Argo CD `ops-docs` and `sub2api` were `Synced/Healthy`; Sub2API chart `0.1.36`
+remained healthy. Helper Pod `sub2api-helper-65586b7d8c-d246l`
+(`f12e6d3f-2ff0-4838-95d4-3470a46ab352`) was Ready 1/1 with zero restarts and
+ran the expected index digest at `10.42.0.214:8080`. Its PVC remained Bound with
+UID `6dd012fb-4986-4a4b-9b49-daf25dfbc2bc`. Internal and public health returned
+HTTP 200; Helper health reported `0.2.30`. Public settings reported Sub2API
+`0.2.31` without a Helper marker; HTML root had two Helper markers.
+`group-costs.js` and `group-costs.css` hashes matched source. SQLite
+`quick_check` passed and the existing index was present. The gallery round
+captured in the snapshot was later marked interrupted during Helper restart;
+no gallery jobs remained after rollout.
 
 Git commit `f938da3` adds the separate Git-owned
 `manifests/sub2api-helper-ingress.yaml`, included by
