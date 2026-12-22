@@ -1,4 +1,4 @@
-// Token entry SNI router. No certificates or decryption here.
+// Token entry SNI router. No private keys or client TLS termination here.
 // All destinations are fixed loopback listeners; unmatched names are closed.
 package main
 
@@ -16,15 +16,17 @@ import (
 	"os"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"time"
 )
 
 const (
-	production = "token.72602.space"
-	experiment = "token-test.72602.space"
-	maxHello   = 64 << 10
-	localEdge  = "127.0.0.1:19843"
-	localFront = "127.0.0.1:23443"
+	production  = "token.72602.space"
+	experiment  = "token-test.72602.space"
+	maxHello    = 64 << 10
+	localEdge   = "127.0.0.1:19843"
+	localFront  = "127.0.0.1:23443"
+	frontPermit = "/etc/traffic-slb/public-enabled"
 )
 
 // Parse a bounded ClientHello with the standard TLS stack. No response bytes
@@ -62,7 +64,31 @@ func inspect(conn net.Conn, dedicated bool) (string, []byte) {
 // Only new connections use the readiness decision. The default route and
 // the experiment never depend on an SLB response or on cloud DNS.
 type routing struct {
-	until atomic.Int64
+	until  atomic.Int64
+	permit string
+}
+
+// An operator can revoke new handoffs without stopping long-lived streams.
+// Require a root-owned, non-writable marker in the protected config directory.
+func permitted(path string) bool {
+	fi, err := os.Lstat(path)
+	if err != nil || !fi.Mode().IsRegular() || fi.Mode().Perm() != 0644 || fi.Size() != 0 {
+		return false
+	}
+	stat, ok := fi.Sys().(*syscall.Stat_t)
+	return ok && stat.Uid == 0
+}
+
+// Readiness alone cannot distinguish an isolated self-signed front from a
+// public endpoint. Use a separate TLS handshake; never replay a ClientHello.
+func trustedFront(addr string, cfg *tls.Config) bool {
+	conn, err := tls.DialWithDialer(&net.Dialer{Timeout: time.Second}, "tcp4", addr, cfg)
+	if err != nil {
+		return false
+	}
+	defer conn.Close()
+	state := conn.ConnectionState()
+	return len(state.VerifiedChains) != 0 && time.Until(state.PeerCertificates[0].NotAfter) > 24*time.Hour
 }
 
 func (r *routing) watch() {
@@ -73,10 +99,14 @@ func (r *routing) watch() {
 	}
 	for {
 		until := int64(0)
-		if res, err := client.Get("http://127.0.0.1:23444/ready"); err == nil {
-			res.Body.Close()
-			if res.StatusCode == http.StatusOK {
-				until = time.Now().Add(4 * time.Second).UnixNano()
+		if permitted(r.permit) {
+			if res, err := client.Get("http://127.0.0.1:23444/ready"); err == nil {
+				res.Body.Close()
+				if res.StatusCode == http.StatusOK && trustedFront(localFront, &tls.Config{
+					ServerName: production, MinVersion: tls.VersionTLS12,
+				}) {
+					until = time.Now().Add(4 * time.Second).UnixNano()
+				}
 			}
 		}
 		r.until.Store(until)
@@ -85,7 +115,7 @@ func (r *routing) watch() {
 }
 
 func (r *routing) connect(target string, dial func(string, string, time.Duration) (net.Conn, error)) (net.Conn, error) {
-	if target == localEdge && time.Now().UnixNano() < r.until.Load() {
+	if target == localEdge && time.Now().UnixNano() < r.until.Load() && (r.permit == "" || permitted(r.permit)) {
 		conn, err := dial("tcp4", localFront, 300*time.Millisecond)
 		if err == nil {
 			return conn, nil
@@ -191,6 +221,7 @@ func main() {
 		if !*dedicated && !*direct {
 			log.Fatal("SLB not permitted on the verification listener")
 		}
+		route.permit = frontPermit
 		go route.watch()
 	}
 	var allowed netip.Addr

@@ -3,10 +3,12 @@ package main
 import (
 	"bytes"
 	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"io"
 	"net"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -38,6 +40,40 @@ func TestSchedulerBypassOnlyBeforeClientHello(t *testing.T) {
 			t.Fatal(attempts)
 		}
 	}
+}
+
+func TestPublicFrontTrustAndImmediateWithdrawal(t *testing.T) {
+	front := httptest.NewTLSServer(nil)
+	defer front.Close()
+	addr := front.Listener.Addr().String()
+	roots := x509.NewCertPool()
+	cfg := &tls.Config{RootCAs: roots, ServerName: "example.com", MinVersion: tls.VersionTLS12}
+	if trustedFront(addr, cfg) {
+		t.Fatal("staging leaf accepted")
+	}
+	roots.AddCert(front.Certificate())
+	if !trustedFront(addr, cfg) {
+		t.Fatal("verified HTTPS front not recognized")
+	}
+	cfg.ServerName = "wrong.invalid"
+	if trustedFront(addr, cfg) {
+		t.Fatal("invalid hostname accepted")
+	}
+	r := routing{permit: filepath.Join(t.TempDir(), "revoked")}
+	r.until.Store(time.Now().Add(time.Hour).UnixNano())
+	check := func() {
+		r.connect(localEdge, func(_, addr string, _ time.Duration) (net.Conn, error) {
+			if addr != localEdge {
+				t.Fatal("withdrawal did not override cached readiness")
+			}
+			return nil, errors.New("fixture")
+		})
+	}
+	check()
+	if err := os.WriteFile(r.permit, []byte("not a permit"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	check()
 }
 
 func (c *capture) Write(data []byte) (int, error) {
