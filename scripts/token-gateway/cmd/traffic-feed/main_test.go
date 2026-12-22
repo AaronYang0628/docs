@@ -1,11 +1,33 @@
 package main
 
 import (
+	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
+
+func TestPartialFrameReleasesWriter(t *testing.T) {
+	dir := t.TempDir()
+	r := routes{strings.Repeat("a", 64), "47", []string{"47", "115"}}
+	in, out := io.Pipe()
+	defer in.Close()
+	defer out.Close()
+	go out.Write([]byte("{"))
+	now := func() int64 { return 1800000000000 }
+	if err := receiveWithTimeout(in, dir, r, now, 100*time.Millisecond); !errors.Is(err, os.ErrDeadlineExceeded) {
+		t.Fatal(err)
+	}
+	if err := receive(strings.NewReader(""), dir, r, now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "state.json")); !os.IsNotExist(err) {
+		t.Fatal("partial state published")
+	}
+}
 
 func TestCanonicalFeedAndReconnect(t *testing.T) {
 	dir := t.TempDir()

@@ -106,6 +106,10 @@ func publish(dir string, b []byte) error {
 }
 
 func receive(in io.Reader, dir string, r routes, now func() int64) error {
+	return receiveWithTimeout(in, dir, r, now, 20*time.Second)
+}
+
+func receiveWithTimeout(in io.Reader, dir string, r routes, now func() int64, timeout time.Duration) error {
 	if !r.valid() {
 		return invalid
 	}
@@ -129,14 +133,42 @@ func receive(in io.Reader, dir string, r routes, now func() int64) error {
 		return err
 	}
 	reader := bufio.NewReaderSize(in, maxFrame)
+	// SSH stdin may not support SetReadDeadline. One reader owns the buffer;
+	// timeout returns to main, releasing the lock and exiting this SSH session.
+	type line struct {
+		b   []byte
+		err error
+	}
+	lines := make(chan line)
+	done := make(chan struct{})
+	defer close(done)
+	go func() {
+		for {
+			b, err := reader.ReadSlice('\n')
+			select {
+			case lines <- line{bytes.Clone(b), err}:
+			case <-done:
+				return
+			}
+			if err != nil {
+				return
+			}
+		}
+	}()
 	for {
-		b, e := reader.ReadSlice('\n')
-		if e == io.EOF && len(b) == 0 {
+		var l line
+		select {
+		case l = <-lines:
+		case <-time.After(timeout):
+			return os.ErrDeadlineExceeded
+		}
+		if l.err == io.EOF && len(l.b) == 0 {
 			return nil
 		}
-		if e != nil {
+		if l.err != nil {
 			return invalid
 		}
+		b := l.b
 		v, e := r.parse(b)
 		t := now()
 		if e != nil || v.At <= last || v.At < t-35000 || v.At > t+2000 {
