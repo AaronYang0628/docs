@@ -45,6 +45,7 @@ operations without loading the matching service skill first.
 | ECS reverse tunnels | `reverse-tunnel-72602-operations` | 72602-minipc |
 | ZJLAB ECS loopback tunnels | `zjlab-loopback-tunnel-72602-operations` | ecs-99 and ZJLAB |
 | WireGuard Web tunnel | `wireguard-72602-operations` | 72602-minipc and ECS |
+| Token scheduler and expansion gateways | `token-fleet-72602-operations` | 72602-minipc and expansion ECS |
 | ECS HAProxy | `haproxy-72602-operations` | ECS |
 | Mail routing forwards | `mail-routing-72602-operations` | 72602-minipc and ECS |
 | Temporary ECS access leases | `temporary-access-72602-operations` | 72602-minipc and ECS security group |

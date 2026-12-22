@@ -106,7 +106,7 @@ probe it can preserve front readiness, preventing an overloaded pool from
 triggering direct ingress. A generic 503, transport failure, expired state or
 withdrawal does not qualify. No failed peer is revived by a busy response.
 
-The optional listener requires an independent front certificate, exact SNI
+The optional listener requires a trusted certificate for the front, exact SNI
 and Host for `token.72602.space`. The local worker is on loopback 19843.
 Peer targets are dedicated private channels terminating **directly at edge
 TLS**, with logical ports 23001 (47), 23002 (115), 23003 (120), 23004–23099
@@ -125,7 +125,16 @@ back through this listener, public DNS, port 443, the test path or the
 control/metrics endpoints. This build does not issue certificates or
 provision cloud routes, firewall rules or security groups.
 
-Before any rollout validate private bandwidth and peer identity, authenticated
+`cmd/ingress -slb` requires an empty root-owned regular file with mode 0644
+at `/etc/traffic-slb/public-enabled`. On top of `/ready`, it independently
+verifies the local scheduler's public TLS chain, production name and at least
+24 hours of remaining validity. The direct edge remains the default on startup,
+missing permit, untrusted certificate or failed readiness. Remove the permit
+to stop new handoffs immediately, without restarting the router. Existing
+connections must drain before replacing any serving process. A staging
+certificate is never eligible for public handoff.
+
+Before expanding a rollout validate private bandwidth and peer identity, authenticated
 telemetry distribution, front power loss, shared-origin saturation, concurrent
 front contention, per-host and aggregate memory, client address handling,
 login/OAuth/Helper, SSE, cancellation and WebSocket upgrades. Plan a direct
