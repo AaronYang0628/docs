@@ -44,16 +44,8 @@ async function exercise(count) {
         el("pause-115").click();
         await rename("47", "主站");
         assert(el("primary-only").textContent.includes("主站") && el("slider-115").value === "0", "keep draft");
-        assert(el("primary-mode").textContent.includes("主站") && !el("primary-enable").disabled, "47 ready");
-        const dns = el("current-shares").textContent;
-        el("primary-enable").click();
-        await tick();
-        assert(el("primary-status").textContent === "压缩中", "compression confirmed");
+        assert(!el("primary-mode") && !el("primary-enable") && !el("primary-bypass"), "read-only routing");
         assert(el("pressure-period").textContent.includes(`${count}/${count}`), "primary in comparison");
-        el("primary-bypass").click();
-        await tick();
-        assert(el("primary-status").textContent === "透传中" && el("current-shares").textContent === dns &&
-            el("slider-115").value === "0", "bypass independent of DNS");
         el("rollout-apply").click();
         await tick();
         assert(el("confirm-rollout").open && el("confirm-to").textContent.includes(`${alias} · 0%`) &&

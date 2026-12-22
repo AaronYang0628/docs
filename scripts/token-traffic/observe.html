@@ -9,7 +9,6 @@
   <script src="members.js" defer></script>
   <script src="load.js" defer></script>
   <script src="observe.js" defer></script>
-  <script src="primary-mode.js" defer></script>
 </head>
 <body>
   <header>
@@ -44,19 +43,6 @@
       <p id="automation-feedback" role="status"></p>
       <small>按持续负载小幅调整比例。故障节点恢复后逐步接回流量，手动暂停的节点保持暂停。手动接管会保留当前比例。</small>
       <details><summary>最近的调度记录</summary><ol id="automation-history"></ol></details>
-    </section>
-    <section id="primary-mode" hidden>
-      <div class="row">
-        <h2><span data-primary>47</span> · 请求压缩</h2>
-        <strong class="badge" id="primary-status">正在读取</strong>
-        <div class="tools">
-          <button id="primary-check">刷新状态</button>
-          <button id="primary-enable" disabled>开启压缩</button>
-          <button id="primary-bypass" disabled>切回透传</button>
-        </div>
-      </div>
-      <p class="metrics-note" id="primary-hint"></p>
-      <p role="status" id="primary-result"></p>
     </section>
     <section id="live">
       <div class="row">

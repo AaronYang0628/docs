@@ -491,7 +491,7 @@
         find("relay-plots").hidden = primary;
         find("limit-panel").hidden = primary;
         if (primary) web(data); else relay(data);
-        if (shared) put("scope", "仅统计压缩网关处理的请求，含 HAProxy 健康检查。切回透传后的新连接只计入全站统计。");
+        if (shared) put("scope", "仅统计压缩网关处理的请求，含 HAProxy 健康检查。故障时自动透传的新连接只计入全站统计。");
         put("memory", available(data));
         put("capacity", `总计 ${Math.round(mib(data.total))} MiB · 可用 ${Math.round(100 * latest.available / data.total)}%`);
         put("edge", mb(edge.current));

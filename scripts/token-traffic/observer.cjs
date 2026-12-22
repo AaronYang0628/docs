@@ -55,7 +55,6 @@ function assets() {
         ["/traffic/observe.js", "observe.js", "text/javascript"],
         ["/traffic/capacity.js", "capacity.js", "text/javascript"],
         ["/traffic/members.js", "members.js", "text/javascript"],
-        ["/traffic/primary-mode.js", "primary-mode.js", "text/javascript"],
         ["/traffic/load.js", "load.js", "text/javascript"],
         ["/traffic/panel.css", "panel.css", "text/css"],
         ["/traffic/lab/", "index.html", "text/html"],
@@ -84,10 +83,7 @@ function handler(files, authorize = guard(), inventory = readFleet) {
         }
         const match = nodeRoute.exec(route);
         const json = data => res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(data));
-        if (route === "/traffic/primary-mode") {
-            // Emergency bypass must work even when the DNS inventory is stale.
-            await administer(req, res, route);
-        } else if (match?.[3] === "limit" || ["/traffic/limit", "/traffic/wrq-limit", "/traffic/rollout", "/traffic/members", "/traffic/auto-dns"].includes(route)) {
+        if (match?.[3] === "limit" || ["/traffic/limit", "/traffic/wrq-limit", "/traffic/rollout", "/traffic/members", "/traffic/auto-dns"].includes(route)) {
             await administer(req, res, route, undefined, await inventory());
         } else if (match) {
             const fleet = await inventory();
@@ -110,7 +106,7 @@ function handler(files, authorize = guard(), inventory = readFleet) {
             const checks = (fleet?.nodes ?? []).filter(n => n.mode === "relay").map(async n =>
                 [n.id, await lastValidation(resources(n).validation)]);
             const [config, validations, names, primary] = await Promise.all([configuration(fleet), Promise.all(checks),
-                installedNames(fleet), req.trafficAdmin ? null : primaryRouting()]);
+                installedNames(fleet), primaryRouting()]);
             json({ hostname, history, fleet, names, config, primary, trial: trial.read(fleet, config), validations: Object.fromEntries(validations) });
         } else if (files.has(route)) {
             const { type, body } = files.get(route);

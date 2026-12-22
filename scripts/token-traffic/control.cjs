@@ -184,7 +184,7 @@ async function autoDNS(call, reply, fleet, post, v) {
         reason: data.reason.slice(0, 150), paused: data.paused.filter(k => ids.includes(k)) });
 }
 
-// Only the sanitized mode is available to non-operator dashboards.
+// Read the live route for load comparisons. No dashboard can switch it.
 async function primaryRouting(call = request) {
     try {
         const { code, data } = await call("primary-mode", "/mode");
@@ -238,18 +238,6 @@ async function dispatch(req, res, route, call, fleet, v) {
     const post = req.method === "POST";
     try {
         if (route === "/traffic/auto-dns") return await autoDNS(call, reply, fleet, post, v);
-        if (route === "/traffic/primary-mode") {
-            const ticket = value => typeof value === "string" && /^[a-f0-9]{32}$/.test(value);
-            if (post && !(v?.mode === "passthrough" && Object.keys(v).length === 1 ||
-                v?.mode === "compressed" && Object.keys(v).length === 2 && ticket(v.ticket))) return reply(400);
-            const { code, data } = await call("primary-mode", "/mode", post ? v : null);
-            if (code === 409 || code === 423) return reply(code);
-            if (code !== 200 || !["native", "passthrough", "fallback", "compressed"].includes(data.mode) ||
-                (data.ticket !== null && (post || data.mode !== "passthrough" || !ticket(data.ticket))) ||
-                (post && (v.mode === "compressed" ? data.mode !== "compressed" :
-                    !["native", "passthrough"].includes(data.mode)))) return reply(503);
-            return reply(200, { mode: data.mode, ticket: data.ticket });
-        }
         if (route === "/traffic/members") return await members(call, reply, fleet, post, v);
         const match = nodeRoute.exec(route);
         if (route === "/traffic/limit" || route === "/traffic/wrq-limit" || match?.[3] === "limit") {

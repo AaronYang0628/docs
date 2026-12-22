@@ -40,7 +40,9 @@ test("gateway and rollout writes require a verified pinned operator and same-ori
         const request = app(() => true, () => admin);
         const auth = await request("/traffic/session", "POST", login);
         const cookie = auth.headers["Set-Cookie"].split(";")[0];
-        for (const path of ["/traffic/limit", "/traffic/wrq-limit", "/traffic/rollout", "/traffic/members", "/traffic/primary-mode", "/traffic/auto-dns", nodeLimit]) {
+        assert.equal((await request("/traffic/primary-mode", "POST", { cookie, origin, "x-traffic-control": "1" })).status, 405);
+        assert.equal((await request("/traffic/primary-mode", "GET", { cookie })).status, 404);
+        for (const path of ["/traffic/limit", "/traffic/wrq-limit", "/traffic/rollout", "/traffic/members", "/traffic/auto-dns", nodeLimit]) {
             assert.equal((await request(path, "POST")).status, 401);
             assert.equal((await request(path, "POST", { cookie, origin })).status, 403);
             assert.equal((await request(path, "POST", { cookie, origin: "https://example.org", "x-traffic-control": "1" })).status, 403);

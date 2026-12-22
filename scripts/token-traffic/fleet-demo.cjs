@@ -19,7 +19,6 @@ function simulate(count) {
     let pending = [], nextSlot = count + 1, version = 1;
     const aliases = {};
     const jobs = {};
-    let compressed = false;
     const reply = (data, status = 200) => Response.json(data, { status });
     function metrics(i, web = false) {
         const limit = settings[ids[i]]?.limit;
@@ -60,16 +59,10 @@ function simulate(count) {
                     const n = active.find(entry => (k -= weights[entry.id]) < 0);
                     return { name: `ns${j + 1}.example.invalid`, answers: [{ address: n.address, ttl: 600 }], ms: 12 + j };
                 }) }));
-            return reply({ fleet: { nodes, revision }, history, validations: {},
+            return reply({ fleet: { nodes, revision }, history, validations: {}, primary: "compressed",
                 names: { revision: version, aliases: Object.fromEntries(ids.filter(k => aliases[k]).map(k => [k, aliases[k]])) },
                 config: { status: active.length === 1 ? "primary" : "canary", fleet: revision,
                     weighted: true, ttl: 600, observedAt: at, weights, shares: weights } });
-        }
-        if (path === "primary-mode") {
-            const ticket = "a".repeat(32);
-            if (data?.mode === "compressed" && data.ticket !== ticket) return reply({}, 409);
-            if (data) compressed = data.mode === "compressed";
-            return reply({ mode: compressed ? "compressed" : "passthrough", ticket: !data && !compressed ? ticket : null });
         }
         if (path === "members") {
             if (data) {
@@ -161,7 +154,7 @@ function page(count, check, withSlb = false) {
     const hash = value => `'sha256-${createHash("sha256").update(value).digest("base64")}'`;
     const css = read("panel.css");
     const js = [`(${simulate})(${count});`, read("capacity.js"), read("members.js"), read("load.js"),
-        read("observe.js").replaceAll("云端", "模拟端").replaceAll("生产", "模拟"), read("primary-mode.js")];
+        read("observe.js").replaceAll("云端", "模拟端").replaceAll("生产", "模拟")];
     if (check) js.push(`(${check})(${count});`);
     const policy = `default-src 'none'; connect-src 'none'; base-uri 'none'; form-action 'none'; ` +
         `script-src ${js.map(hash).join(" ")}; style-src ${hash(css)}`;
