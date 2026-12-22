@@ -155,22 +155,31 @@ func (p *pool) handler(host string, peers map[string]string, tr http.RoundTrippe
 }
 
 func probe(ctx context.Context, peer string, tr http.RoundTripper) bool {
+	ok, _ := probeResult(ctx, peer, tr)
+	return ok
+}
+
+func probeResult(ctx context.Context, peer string, tr http.RoundTripper) (ok, busy bool) {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, "GET", "https://"+peer+"/health", nil)
 	if err != nil {
-		return false
+		return false, false
 	}
 	req.Host = publicHost
 	res, err := tr.RoundTrip(req)
 	if err != nil {
-		return false
+		return false, false
 	}
 	defer res.Body.Close()
 	var body struct{ Status string }
 	raw, err := io.ReadAll(io.LimitReader(res.Body, 4097))
+	if err == nil && res.StatusCode == http.StatusServiceUnavailable &&
+		res.Header.Get("Content-Type") == "text/plain; charset=utf-8" && bytes.Equal(raw, []byte("relay busy\n")) {
+		return false, true
+	}
 	return err == nil && res.StatusCode == 200 && len(raw) <= 4096 &&
-		json.Unmarshal(raw, &body) == nil && body.Status == "ok"
+		json.Unmarshal(raw, &body) == nil && body.Status == "ok", false
 }
 
 func (p *pool) metrics(w http.ResponseWriter, _ *http.Request) {
@@ -201,7 +210,8 @@ func (p *pool) readiness(w http.ResponseWriter, _ *http.Request) {
 	now := time.Now()
 	ok := false
 	for _, n := range p.nodes {
-		if fresh(p.at, now) && fresh(n.At, now) && n.Weight > 0 && now.Before(n.readyUntil) {
+		if fresh(p.at, now) && fresh(n.At, now) && n.Weight > 0 &&
+			(now.Before(n.readyUntil) || now.Before(n.fullUntil)) {
 			ok = true
 			break
 		}
@@ -291,7 +301,11 @@ func main() {
 			p.mu.Lock()
 			enabled := n.Weight > 0 && fresh(n.At, time.Now()) && fresh(p.at, time.Now())
 			p.mu.Unlock()
-			p.health(n, enabled && probe(ctx, peers[n.id], tr), time.Now())
+			var ok, busy bool
+			if enabled {
+				ok, busy = probeResult(ctx, peers[n.id], tr)
+			}
+			p.recordProbe(n, ok, busy, time.Now())
 		})
 	}
 	local := http.NewServeMux()

@@ -23,6 +23,7 @@ does not increase upstream quotas or the shared origin's capacity.
 
 ```sh
 go test -mod=readonly -race ./cmd/traffic-slb
+SLB_ACCEPTANCE=1 GOMAXPROCS=4 go test -mod=readonly -race -count=1 -v -run '^TestFiveFrontAcceptance$' ./cmd/traffic-slb
 go run -mod=readonly ./cmd/traffic-slb -simulate
 node ../token-traffic/fleet-demo.cjs 3 --slb > /tmp/opencode/traffic-slb.html
 ```
@@ -36,6 +37,16 @@ prefer 120, but it can accept only 24; 115 takes the remaining 12 without
 duplicating a payload. Other tests cover 4:5 serial weights,
 pressure, queue limits, timeouts, cancellation, withdrawal, invalid membership
 and no application-level retry on a dropped response or backend 503.
+
+The opt-in five-front test builds the gateway without fetching dependencies,
+starts five pairs of disposable edge/origin processes, and uses a synthetic
+TLS application. HTTP/2 clients hold 60 SSE responses across five connections.
+The scheduler uses the actual mTLS identity checks and byte bridge over local
+pipes for peer hops. The fixture verifies body integrity, equal distribution
+at equal pressure (12 slots per worker), overload before and after the next
+measurement, cancellation at the application, no replay and a masked WebSocket
+exchange through a remote worker. This is neither a cloud capacity guarantee
+nor an authenticated provider test.
 
 ## Selection and observability
 
@@ -88,6 +99,12 @@ rejects new requests rather than guessing capacity. The SNI router's opt-in
 to the local edge until ready, bypasses on stale state, failed checks or a
 failed front dial, and never retries after sending a ClientHello. A full but
 healthy pool is not a bypass signal. Existing TLS connections stay pinned.
+If an already verified gateway returns the exact `503 relay busy` health
+response and fresh slot counts corroborate saturation, it remains excluded
+from dispatch until a successful probe. For up to 25 seconds after that busy
+probe it can preserve front readiness, preventing an overloaded pool from
+triggering direct ingress. A generic 503, transport failure, expired state or
+withdrawal does not qualify. No failed peer is revived by a busy response.
 
 The optional listener requires an independent front certificate, exact SNI
 and Host for `token.72602.space`. The local worker is on loopback 19843.

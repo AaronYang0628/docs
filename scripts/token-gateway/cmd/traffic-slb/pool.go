@@ -36,6 +36,9 @@ type node struct {
 	id string
 	sample
 	readyUntil time.Time
+	// A reachable, saturated gate may reject its own health check. It
+	// cannot receive more work, but must not trigger a direct bypass.
+	fullUntil  time.Time
 	busyUntil  time.Time
 	inflight   int
 	external   int
@@ -100,6 +103,7 @@ func (p *pool) update(s snapshot, now time.Time) error {
 		}
 		if v.Weight == 0 || v.At == 0 {
 			n.readyUntil = time.Time{}
+			n.fullUntil = time.Time{}
 		}
 		n.sample = v
 	}
@@ -109,13 +113,23 @@ func (p *pool) update(s snapshot, now time.Time) error {
 }
 
 func (p *pool) health(n *node, ok bool, now time.Time) {
+	p.recordProbe(n, ok, false, now)
+}
+
+func (p *pool) recordProbe(n *node, ok, busy bool, now time.Time) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	known := now.Before(n.readyUntil) || now.Before(n.fullUntil)
 	n.readyUntil = time.Time{}
+	n.fullUntil = time.Time{}
 	if ok && n.Weight > 0 && fresh(n.At, now) {
 		n.readyUntil = now.Add(25 * time.Second)
 	} else {
 		n.credit = 0
+		if busy && known && n.Weight > 0 && fresh(n.At, now) && n.Limit > 0 &&
+			(n.Active >= n.Limit || n.external+n.inflight >= n.Limit) {
+			n.fullUntil = now.Add(25 * time.Second)
+		}
 	}
 	p.notify()
 }

@@ -18,6 +18,44 @@ func readyCode(p *pool) int {
 	return w.Code
 }
 
+func TestBusyDoesNotBypassOrResurrectAWorker(t *testing.T) {
+	p, s := fixture(t)
+	now := time.Now()
+	for _, n := range p.nodes {
+		p.recordProbe(n, false, true, now)
+	}
+	if readyCode(p) != 503 {
+		t.Fatal("unconfirmed busy was treated as healthy")
+	}
+	for k, m := range s.Nodes {
+		m.At, m.Active = s.At+1, m.Limit
+		s.Nodes[k] = m
+	}
+	s.At++
+	if err := p.update(s, now); err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range p.nodes {
+		p.recordProbe(n, false, true, now)
+	}
+	if readyCode(p) != 503 {
+		t.Fatal("busy alone revived a failed probe")
+	}
+	for _, n := range p.nodes {
+		p.health(n, true, now)
+		p.recordProbe(n, false, true, now)
+	}
+	if readyCode(p) != 200 || p.pick(now) != nil {
+		t.Fatal("capacity must neither bypass nor route")
+	}
+	for _, n := range p.nodes {
+		p.recordProbe(n, false, false, now)
+	}
+	if readyCode(p) != 503 {
+		t.Fatal("lost path hidden by earlier saturation")
+	}
+}
+
 func TestFleetExpansionAndWithdrawal(t *testing.T) {
 	for _, count := range []int{3, 4, 10} {
 		t.Run(fmt.Sprint(count), func(t *testing.T) {
