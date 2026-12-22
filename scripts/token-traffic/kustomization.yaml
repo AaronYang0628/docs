@@ -12,6 +12,8 @@ configMapGenerator:
       - configuration.cjs
       - control.cjs
       - load.cjs
+      - dispatch.cjs
+      - dispatch.js
       - capacity.js
       - dns-trial.cjs
       - members.js

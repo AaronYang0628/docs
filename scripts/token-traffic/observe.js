@@ -484,6 +484,7 @@ async function refresh() {
         render(data);
     } catch {
         showConfiguration(null, null);
+        dispatchPanel.update(null);
         byId("dns-trial").hidden = true;
         byId("notice").textContent = "暂无新鲜样本。下方如有数据，仅为上一次结果。";
         byId("state").textContent = "未知";

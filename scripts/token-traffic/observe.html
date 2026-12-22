@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="panel.css">
   <script src="capacity.js" defer></script>
   <script src="members.js" defer></script>
+  <script src="dispatch.js" defer></script>
   <script src="load.js" defer></script>
   <script src="observe.js" defer></script>
 </head>
@@ -43,6 +44,31 @@
       <p id="automation-feedback" role="status"></p>
       <small>按持续负载小幅调整比例。故障节点恢复后逐步接回流量，手动暂停的节点保持暂停。手动接管会保留当前比例。</small>
       <details><summary>最近的调度记录</summary><ol id="automation-history"></ol></details>
+    </section>
+    <section id="dispatch">
+      <div class="row">
+        <div class="tools"><h2>请求级负载均衡</h2><strong class="badge" id="dispatch-mode">读取中</strong></div>
+        <div class="tools">
+          <small id="dispatch-time"></small>
+          <select id="dispatch-window" aria-label="请求分布统计周期">
+            <option value="5">近 5 分钟</option><option value="15">近 15 分钟</option>
+            <option value="20" selected>近 20 分钟</option><option value="60">近 1 小时</option>
+          </select>
+        </div>
+      </div>
+      <div class="row dispatch-switch">
+        <div role="group" aria-label="请求监测视图" class="dispatch-views">
+          <button data-dispatch="volume" aria-pressed="true">流量分布</button>
+          <button data-dispatch="matrix" aria-pressed="false">调度矩阵</button>
+          <button data-dispatch="errors" aria-pressed="false">排队与异常</button>
+        </div>
+        <small id="dispatch-ready"></small>
+      </div>
+      <p id="dispatch-summary" role="status">正在汇总请求分布…</p>
+      <div class="dispatch-scroll" tabindex="0" role="region" aria-label="请求监测数据">
+        <table id="dispatch-table"></table>
+      </div>
+      <p class="metrics-note" id="dispatch-note"></p>
     </section>
     <section id="live">
       <div class="row">

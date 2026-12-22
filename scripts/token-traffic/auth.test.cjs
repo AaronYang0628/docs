@@ -24,7 +24,7 @@ function app(verify, operator) {
 
 test("anonymous and unrecognized sessions never receive HTML, assets or DNS samples", async () => {
     const request = app(() => assert.fail("no Kuma login for ordinary GET"));
-    for (const url of [...files.keys(), "/traffic", "/traffic/lab", "/traffic/dns.json", "/traffic/load.json", "/traffic/incidents.json", "/traffic/primary-load.json", "/traffic/control", "/traffic/preview", "/traffic/apply", "/traffic/limit", "/traffic/rollout", "/traffic/wrq-load.json", "/traffic/wrq-incidents.json", "/traffic/wrq-limit"]) {
+    for (const url of [...files.keys(), "/traffic", "/traffic/lab", "/traffic/dns.json", "/traffic/dispatch.json", "/traffic/load.json", "/traffic/incidents.json", "/traffic/primary-load.json", "/traffic/control", "/traffic/preview", "/traffic/apply", "/traffic/limit", "/traffic/rollout", "/traffic/wrq-load.json", "/traffic/wrq-incidents.json", "/traffic/wrq-limit"]) {
         for (const method of ["GET", "HEAD"]) {
             const res = await request(url + "?test=1", method, { cookie: "__Host-uptime-traffic=unknown" });
             assert.equal(res.status, ["/traffic", "/traffic/", "/traffic/lab", "/traffic/lab/"].includes(url) ? 302 : 401);

@@ -24,7 +24,7 @@ function simulate(count) {
         const limit = settings[ids[i]]?.limit;
         const history = Array.from({ length: 121 }, (_, j) => {
             const v = Math.sin((i + 1) * j / 30) * 0.45 + 0.5;
-            return [at - (120 - j) * 10000, 5, 1, 0, 1200 * 1048576, 32 * 1048576,
+            return [at - (120 - j) * 10000, 5, i === 1 ? 3 : 1, 0, 1200 * 1048576, 32 * 1048576,
                 10 + v * 7, 0.3 + v, 0.15 + v + (i === 1 ? 1.9 : 0), 2, limit, 0, 0, 0, 0, 0];
         });
         const last = history.at(-1);
@@ -41,6 +41,18 @@ function simulate(count) {
     window.fetch = async (path, options = {}) => {
         const data = options.body && JSON.parse(options.body);
         if (path === "primary-load.json") return reply(metrics(0, true));
+        if (path === "dispatch.json") {
+            const map = fn => Object.fromEntries(ids.map((id, i) => [id, fn(id, i)]));
+            const fronts = map((id, i) => ({
+                mode: "direct", feedAt: at - 3000, at,
+                nodes: map(k => ({ ready: weights[k] ? 1 : 0, weight: weights[k] ? 1 : 0, inflight: 0 })),
+                waiting: 0, windows: Object.fromEntries([5, 15, 20, 60].map(min => [min, {
+                    queued: 0, rejected: 0, since: at - min * 60000,
+                    nodes: map((k, j) => ({ requests: i === 0 && j === 1 ? min : 0, diverted: 0, failures: 0, backend503: 0 })),
+                }])),
+            }));
+            return reply({ status: "ok", fleet: revision, at, fronts });
+        }
         if (path === "auto-dns") {
             if (data) {
                 if (data.enabled && (data.fleet !== revision || data.revision !== auto.revision)) return reply({}, 409);
@@ -153,7 +165,7 @@ function page(count, check, withSlb = false) {
     const read = file => readFileSync(join(__dirname, file), "utf8");
     const hash = value => `'sha256-${createHash("sha256").update(value).digest("base64")}'`;
     const css = read("panel.css");
-    const js = [`(${simulate})(${count});`, read("capacity.js"), read("members.js"), read("load.js"),
+    const js = [`(${simulate})(${count});`, read("capacity.js"), read("members.js"), read("dispatch.js"), read("load.js"),
         read("observe.js").replaceAll("云端", "模拟端").replaceAll("生产", "模拟")];
     if (check) js.push(`(${check})(${count});`);
     const policy = `default-src 'none'; connect-src 'none'; base-uri 'none'; form-action 'none'; ` +

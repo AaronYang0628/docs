@@ -18,6 +18,7 @@
     const usage = p => `${p.active} / ${p.limit} · ${percent(p.active / p.limit * 100)}`;
     let tabs = [], hosts = {}, relays = {};
     let view = "compare", primaryMode = "unknown", webHost = {};
+    let dispatchData = {};
     window.addEventListener("primary-status", ({ detail }) => {
         primaryMode = detail;
         if (fleet && view === "compare") compare();
@@ -567,16 +568,20 @@
         if (!fleet || busy || document.hidden) return;
         const current = fleet;
         busy = true;
-        await Promise.all([readDetails(), read("data", "primary-load.json", webHost), ...fleet.nodes.map(({ id }) =>
+        await Promise.all([readDetails(), read("data", "primary-load.json", webHost),
+            read("data", "dispatch.json", dispatchData), ...fleet.nodes.map(({ id }) =>
             read(id, `nodes/${fleet.revision}/${id}/load.json`, hosts))]);
         if (current !== fleet) return;
         busy = false;
+        dispatchPanel.update(fleet, weights, hosts, dispatchData.data);
         render();
         window.dispatchEvent(new CustomEvent("traffic-capacity", { detail: viewerOnly ? null : { fleet, weights, hosts } }));
     }
     function install(next) {
         fleet = next;
         entries = {}; colors = {}; hosts = {}; relays = {}; webHost = {};
+        dispatchData = {};
+        dispatchPanel.update(null);
         busy = false;
         const bar = document.querySelector(".load-tabs");
         const cards = document.querySelector(".compare-cards");

@@ -21,6 +21,19 @@ async function exercise(count) {
         assert(document.querySelectorAll("#sliders input").length === count - 1, "sliders");
         assert(el("capacity-plan").textContent.includes("115 较忙"), "capacity plan");
         assert(el("pool-pressure").textContent.includes("最高 · 115"), "recent pressure");
+        assert(el("dispatch-mode").textContent.includes("公网直连"), "real routing mode");
+        assert(el("dispatch-summary").textContent.includes("115 最高"), "probe-free imbalance");
+        assert(el("dispatch-ready").textContent.includes(`${count*(count-1)}/${count*(count-1)}`), "ready links");
+        const dispatch = name => document.querySelector(`[data-dispatch="${name}"]`).click();
+        dispatch("matrix");
+        assert(el("dispatch-summary").textContent.includes("跨机 20 次"), "worker attribution");
+        el("dispatch-window").value = "5";
+        el("dispatch-window").dispatchEvent(new Event("change"));
+        assert(el("dispatch-summary").textContent.includes("跨机 5 次"), "matrix window");
+        assert(document.documentElement.scrollWidth <= innerWidth, "matrix overflow");
+        dispatch("errors");
+        assert(el("dispatch-table").textContent.includes("3 秒"), "feed age");
+        dispatch("volume");
         assert(!el("open-members").hidden, "operator access");
         el("open-members").click();
         await tick();
@@ -37,7 +50,7 @@ async function exercise(count) {
         const alias = "杭州西湖节点-ABCDEFGHI";
         await rename("115", alias);
         for (const key of ["member-list", "host-115", "host-legend", "pool-pressure", "capacity-plan", "sliders",
-            "current-shares", "sample-shares", "validations", "draft", "compare-plots"]) {
+            "current-shares", "sample-shares", "validations", "draft", "compare-plots", "dispatch-table"]) {
             assert(el(key).textContent.includes(alias), "missing alias: " + key);
         }
         assert(document.documentElement.scrollWidth <= innerWidth, "alias overflow");
@@ -92,7 +105,7 @@ async function exercise(count) {
             assert(skew.open && skew.textContent.includes("120 占用 16/24") && skew.textContent.includes("8.3 个百分点"), "pressure gap");
         }
         assert(document.documentElement.scrollWidth <= innerWidth, "overflow");
-        const id = count === 3 ? "120" : count === 4 ? "e04" : "e10";
+        const id = count === 3 ? "120" : `e${String(count).padStart(2, "0")}`;
         assert(el("slider-" + id).valueAsNumber === (count === 3 ? 50 : 10), "initial");
         el("pause-" + id).click();
         el("preview").click();
@@ -136,7 +149,7 @@ async function exercise(count) {
     }
 }
 
-for (const [count, width] of [[3, 1366], [4, 375], [10, 1366], [10, 375]]) {
+for (const [count, width] of [[3, 1366], [4, 375], [5, 1366], [5, 375], [10, 1366], [10, 375]]) {
     test(`isolated Traffic UI: ${count} entries at ${width}px`, { skip: !process.env.CHROMIUM }, async t => {
         const html = page(count, exercise, count === 3);
         const server = createServer((req, res) => {
