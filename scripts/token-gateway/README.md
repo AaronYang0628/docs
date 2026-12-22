@@ -70,6 +70,11 @@ The independent WRQ origin sets `TOKEN_LIMIT_INSTANCE=wrq`, uses its own
 `token-wrq-limit` state directory and `limit-wrq.sock`, and requires a
 dedicated trust root, two separate return identities and its own leafs.
 
+On Linux, dedicated routers built with the stall guard and started with
+`-slb` set `TCP_USER_TIMEOUT` to five minutes on accepted HTTPS sockets.
+This limits outstanding unacknowledged or zero-window sends without imposing
+a response deadline on healthy, quiet SSE or WebSocket sessions.
+
 The offline fleet build also accepts dedicated slots `e04`–`e99` (at most
 ten entries in the inventory). A slot such as `e04` must match both
 `/var/lib/token-e04-limit` and `limit-e04.sock`. Its private test uses

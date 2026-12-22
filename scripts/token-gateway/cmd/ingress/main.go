@@ -14,6 +14,7 @@ import (
 	"net/http/httputil"
 	"net/netip"
 	"os"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"syscall"
@@ -125,12 +126,36 @@ func (r *routing) connect(target string, dial func(string, string, time.Duration
 	return dial("tcp4", target, 2*time.Second)
 }
 
+// Linux TCP_USER_TIMEOUT bounds unacknowledged or zero-window writes.
+// A stream waiting for its next SSE event has no pending bytes to time out.
+func boundStalledWrites(c *net.TCPConn, limit time.Duration) error {
+	if runtime.GOOS != "linux" {
+		return nil
+	}
+	const tcpUserTimeout = 18 // linux/tcp.h, milliseconds
+	raw, err := c.SyscallConn()
+	if err != nil {
+		return err
+	}
+	var sockErr error
+	if err := raw.Control(func(fd uintptr) {
+		sockErr = syscall.SetsockoptInt(int(fd), syscall.IPPROTO_TCP, tcpUserTimeout, int(limit.Milliseconds()))
+	}); err != nil {
+		return err
+	}
+	return sockErr
+}
+
 func (r *routing) forward(client net.Conn, dedicated bool) {
 	defer client.Close()
 	_ = client.SetDeadline(time.Now().Add(7 * time.Second))
 	target, prefix := inspect(client, dedicated)
 	if target == "" {
 		return
+	}
+	if tcp, ok := client.(*net.TCPConn); ok && dedicated && r.permit != "" {
+		// Don't turn a missing kernel option into a public outage.
+		_ = boundStalledWrites(tcp, 5*time.Minute)
 	}
 	up, err := r.connect(target, net.DialTimeout)
 	if err != nil {
