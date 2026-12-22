@@ -1,8 +1,22 @@
-# Paired request relay — secondary entry
+# Token gateway — five production ingress nodes
 
-The fleet's [experimental L7 scheduler](cmd/traffic-slb/README.md) is a separate
-binary. It is evaluated offline, ahead of edge admission. Building the normal
-gateway and SNI router does not start it or change request routing.
+`token.72602.space` serves API and web requests. For the separate Kuma-authenticated
+monitoring UI and Node.js API, start with the [Traffic deployment guide](../token-traffic/README.md).
+The panel does not proxy business traffic.
+
+| Component | Source | Production role |
+|---|---|---|
+| Public TLS router | `cmd/ingress` or shared HAProxy on 47 | Selects the scheduler or local fallback for **new connections** by SNI and readiness |
+| [L7 scheduler](cmd/traffic-slb/README.md) | `cmd/traffic-slb` | Terminates TLS on loopback, selects an eligible local or private peer worker **per request** before edge admission |
+| Paired relay | `.` | The selected edge compresses eligible uploads; its own minipc origin validates and forwards them to the application |
+| Restricted feed receiver | `cmd/traffic-feed` | Receives the scheduler state on 47; this is not the dashboard HTTP server |
+
+The five fronts are 47 (ay), 115, 120, e04 (yh) and e05 (rxt). These are
+systemd services, not part of the Traffic Pod. See `ops-private/services/token-fleet/`
+for inventory and installation (`README.md`), per-host identity and bypass
+(`e05-public/README.md`), shared HAProxy (`primary-mode.md`) and acceptance
+gaps (`TODO.md`). Use the matching service prefix and independently verified
+host for each node. Never reuse the isolated `token-test` service for production.
 
 For the optional SLB handshake, only an edge whose concurrency gate is
 already full can send `X-Relay-Admission: full` before accepting an upload.
@@ -10,11 +24,8 @@ It closes that HTTP/1.1 hop without requesting the body. An admitted edge
 sends `100 Continue` and strips the private handshake before forwarding.
 The origin and edge strip the admission marker from application responses.
 
-This is a standalone candidate binary, separate from the synthetic test
-service and its credentials. It has no default hostname, peers, certificates
-or DNS mutations. Host configuration belongs to the private operations
-repository under `services/token-secondary/`. Candidate acceptance and
-publishing a production address are separate operations.
+Building these binaries does not install units, set credentials, activate
+listeners or publish DNS. Public exposure and worker membership are separate.
 
 Run with Go 1.25 or later from this directory:
 
@@ -23,6 +34,7 @@ go test -mod=readonly ./...
 go vet -mod=readonly ./...
 CGO_ENABLED=0 go build -mod=readonly -trimpath -o /tmp/opencode/token-gateway .
 CGO_ENABLED=0 go build -mod=readonly -trimpath -o /tmp/opencode/token-sni ./cmd/ingress
+CGO_ENABLED=0 go build -mod=readonly -trimpath -o /tmp/opencode/traffic-slb ./cmd/traffic-slb
 ```
 
 Default tests use generated, disposable identities and loopback HTTPS servers.
@@ -59,12 +71,13 @@ access to the internal listeners. A systemd readiness notification enables
 the redirect only after both listeners are bound. The two exact SNI names
 go to distinct loopback services, unknown names are rejected, and HTTP for
 the production Host redirects to HTTPS. The same protected listener serves
-the 115 share of the manual DNS canary. Drain DNS and connections before
+the production DNS share for 115. Drain DNS and connections before
 stopping it, including for a rollback.
 
 For a new dedicated IPv4 machine use `-dedicated` under a separate systemd
 notify unit. It binds 80 and 443 directly, redirects only the production
-host and sends only that SNI to the local 19843 listener. It rejects the
+host and sends only that SNI to the local scheduler when `-slb` is enabled,
+permitted and healthy, otherwise to the local edge on 19843. It rejects the
 experiment name on both ports. Never use this mode on the shared 115 host.
 The independent WRQ origin sets `TOKEN_LIMIT_INSTANCE=wrq`, uses its own
 `token-wrq-limit` state directory and `limit-wrq.sock`, and requires a
@@ -75,7 +88,7 @@ On Linux, dedicated routers built with the stall guard and started with
 This limits outstanding unacknowledged or zero-window sends without imposing
 a response deadline on healthy, quiet SSE or WebSocket sessions.
 
-The offline fleet build also accepts dedicated slots `e04`–`e99` (at most
+The fleet build also accepts dedicated slots `e04`–`e99` (at most
 ten entries in the inventory). A slot such as `e04` must match both
 `/var/lib/token-e04-limit` and `limit-e04.sock`. Its private test uses
 `CANDIDATE_LINK_INSTANCE=e04`; both ends derive the same loopback returns
@@ -90,7 +103,7 @@ setting over a separate HTTP transport on the existing mTLS link; only the
 fixed internal Host can reach this read-only endpoint. New admissions honor
 a lower limit without interrupting streams. Ordinary bodyless GET/HEAD bursts
 can wait up to 500 ms per hop (32 waiting per hop); uploads and upgrades do
-not queue. The first canary uses 16. To exercise the memory ceiling on a
+not queue. Read both live limits before planning capacity. To exercise the memory ceiling on a
 disposable local fixture: `RELAY_LOAD_TEST=1 GOMEMLIMIT=320MiB GOMAXPROCS=2 go test -mod=readonly -run '^TestMaximumRelayLoad$' .`.
 
 ## Single-client validation (no DNS change)

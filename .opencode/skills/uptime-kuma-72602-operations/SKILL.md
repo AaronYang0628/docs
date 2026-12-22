@@ -1,6 +1,6 @@
 ---
 name: uptime-kuma-72602-operations
-description: Use ONLY when operating Uptime Kuma in the 72602 cluster, including monitors, notifications, persistence, and public access.
+description: Use for Uptime Kuma or the separate uptime-traffic Token dashboard and Node.js API under /traffic/ in 72602, including deployment, login, monitors, notifications and persistence.
 ---
 
 # Uptime Kuma 72602 Operations
@@ -23,8 +23,25 @@ endpoint before changing a monitor.
 3. Use the UI for application-owned monitor changes unless a reviewed Git source explicitly owns them; do not assume Homepage and Uptime Kuma share configuration.
 4. Verify the target response, monitor state, notification path, Pod readiness, and PVC binding.
 
-Apply deployment changes with `kubectl -n monitor apply -f manifests/uptimekuma/`.
-Do not apply or recreate the PVC as part of routine monitor changes.
+Apply only the reviewed manifests. Do not apply or recreate the PVC as part
+of routine monitor or dashboard changes.
+
+## Token Traffic dashboard
+
+Read `scripts/token-traffic/README.md` and `content/Installation/Monitor/UptimeKuma/_index.md`.
+`/traffic/` routes to `monitor/uptime-traffic:8080` on `72602-minipc`, not
+the Kuma server. The separate Pod runs `node /opt/traffic/observer.cjs`
+from the generated `uptime-traffic` ConfigMap, delegates login to Kuma and
+reads host snapshots. For the host collectors, control sockets or gateway
+path use `token-fleet-72602-operations` and the private fleet runbook.
+
+For panel code, compare `kubectl -n monitor diff -k scripts/token-traffic/`,
+apply that Kustomization and restart only `deployment/uptime-traffic`.
+`manifests/uptimekuma/traffic.yaml` owns the Deployment and Service. Changing
+`nav.js` also requires restarting Kuma because of its `subPath`. Verify the
+rollout, anonymous page redirect and JSON 401, then authenticated data.
+Rollback requires the previous ConfigMap contents and a fresh rollout.
+Do not change DNS or drain workers to test a page release.
 
 ## Mutation and rollback
 

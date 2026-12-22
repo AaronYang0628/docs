@@ -1,12 +1,36 @@
-# Token 入口监测与分流演练
+# Token Traffic：网关监测与管理
 
-`https://uptime.72602.space/traffic/` 是需要 Kuma 登录的入口监测页。生产解析配置来自 `72602-minipc` 上的 AliDNS 只读采集器，`observer.cjs` 另行每分钟向两台权威 DNS 查询 `token.72602.space`，保留最近一小时的内存样本。单地址应答比例不代表配置权重或业务请求占比。Pod 没有云凭据，不接受任意 DNS 查询或写入。
+从[线上面板](https://uptime.72602.space/traffic/)查看五个公网入口的流量、并发、异常和跨机调度。登录复用 Uptime Kuma，面板有自己的 Node.js 后端。只改页面或接口时，直接看[部署](#部署)。首次安装 Kuma、Ingress 和主机依赖见[安装手册](../../content/Installation/Monitor/UptimeKuma/_index.md)。
 
-`/traffic/lab/` 与离线演练版共用代码。登录后的 Kuma 导航栏通过 `nav.js` 添加「Token 分流」链接。
+## 从哪里开始
+
+```text
+业务请求：token.72602.space → DNS 选择 ECS 入口 → 本机 traffic-slb 按请求选执行节点
+          → 本机或私网对端的 Go 压缩网关 → 配对的 minipc 回源服务 → 业务 Ingress
+
+管理请求：uptime.72602.space → 共享 Ingress
+          ├─ /          → uptime-kuma:3001（登录、监控项、导航）
+          └─ /traffic/  → uptime-traffic:8080（HTML、JS、JSON API）
+                           ├─ Kuma loginByToken → 短时会话
+                           ├─ /run/uptime-traffic/ → 只读采集快照
+                           └─ /run/token-secondary-control/ → 主机 Unix socket
+```
+
+| 要查什么 | 先读哪里 | 在哪里运行 |
+|---|---|---|
+| 页面、矩阵、图表 | `observe.html`、`observe.js`、`dispatch.js`、`load.js`、`panel.css` | 浏览器；`#dispatch` 是页面锚点，数据请求走 `/traffic/dispatch.json` |
+| HTTP 路由、认证、数据过滤 | `observer.cjs`、`auth.cjs`、`dispatch.cjs`、`load.cjs`、`fleet.cjs` | `monitor/uptime-traffic` 单副本，监听 8080 |
+| DNS、并发、节点管理 | `control.cjs` → 私有仓库 `services/token-secondary/control/`、`services/token-fleet/` | Pod 校验会话、权限和输入，再由 `72602-minipc` 上的服务校验并执行；Pod 没有云密钥 |
+| 数据缺失、延迟 | 私有仓库 `services/uptime-traffic/`、`services/token-fleet/slb_observe.py` | `72602-minipc` 的 timer 和 systemd 服务写入快照 |
+| 请求转发、跨机选路、压缩 | [Go 网关](../token-gateway/README.md)、[调度器](../token-gateway/cmd/traffic-slb/README.md) | ECS 与 minipc，按私有仓库 `services/token-fleet/README.md` 分机部署 |
+
+面板不代理模型请求。关闭浏览器或重启面板不会停掉网关。`traffic-slb-observe@` 采集面板数据，`traffic-slb-feed@` 给生产调度器推送负载；排查页面时不要停推送。业务入口与执行节点可以不同，响应仍从原入口返回。
+
+`observer.cjs` 每分钟查询两台权威 DNS，保留近一小时内存样本；实际配置来自主机的 AliDNS 快照。应答比例、DNS 权重、L7 请求占比是三个不同指标。`/traffic/lab/` 是浏览器本地模拟，`nav.js` 在 Kuma 导航栏添加入口。
 
 ## 多节点管理面
 
-主入口的 Token 请求默认使用压缩网关。HAProxy 健康检查失败时，新连接自动透传，恢复后自动使用压缩。
+主入口 47（ay）通过 HAProxy 按精确 Token SNI 优先进入调度器。调度不可用时新连接退到本机压缩；本机压缩也不可用时走原 Web 透传。
 页面只读实际线路状态，透传时不将该入口计入压缩池比较。「全部切回主入口」仍只调整 DNS。
 主入口整机图表继续统计所有站点。
 
@@ -92,7 +116,48 @@ CHROMIUM="$(command -v chromium)" node --test scripts/token-traffic/*.test.cjs
 
 多节点版本需要先配套升级主机清单、快照、预检、发布服务，详见私有仓库 `services/token-fleet/README.md`。清单缺失、版本不符或加载旧版发布服务时无法发布。发布页面本身不修改权重。
 
-在 `72602-minipc` 仓库根目录先执行 `kubectl -n monitor apply -k scripts/token-traffic/` 生成 `uptime-traffic` ConfigMap，再按 `content/Installation/Monitor/UptimeKuma/_index.md` 应用工作负载。静态文件更新后重启 `deployment/uptime-traffic` 以刷新内存资源。仅更新面板不操作 Kuma PVC。
+### 仅更新面板前端或 Node.js 后端
+
+在 `72602-minipc` 的 `docs` 仓库根目录执行。这里用 `kubectl` 手工发布，推送 Git 或发布 `ops-docs` 不会更新面板。[traffic.yaml](../../manifests/uptimekuma/traffic.yaml) 固定 Pod 在该主机，复用 Kuma 镜像中的 Node.js 和 `socket.io-client`，以 UID `65532` 执行 `node /opt/traffic/observer.cjs`。代码来自只读挂载的同名 ConfigMap，不需要单独构建前端或镜像。新增运行时文件必须在 [kustomization.yaml](kustomization.yaml) 列出。
+
+1. 确认环境、运行测试，核对差异。`kubectl diff` 返回 `1` 表示有差异，超过 `1` 是执行失败。记录与线上内容相符的旧提交以备回退。
+
+```bash
+test "$(hostname)" = 72602-minipc && test "$(kubectl config current-context)" = default || exit 1
+kubectl -n monitor get deploy,svc uptime-traffic
+node --test scripts/token-traffic/*.test.cjs
+kubectl -n monitor diff -k scripts/token-traffic/
+```
+
+2. 确认只包含预期文件后发布。ConfigMap 名称固定，服务启动时把静态资源读入内存；更新后需要重启该 Deployment。仅在工作负载清单变化时另行核对并应用 `manifests/uptimekuma/traffic.yaml`。只有更改 `nav.js` 才需额外重启 `uptime-kuma` 以更新 `subPath` 挂载。不要重建 Kuma PVC。
+
+```bash
+kubectl -n monitor apply -k scripts/token-traffic/
+kubectl -n monitor rollout restart deployment/uptime-traffic
+kubectl -n monitor rollout status deployment/uptime-traffic --timeout=120s
+```
+
+3. 验证匿名访问和登录后功能。Pod 就绪只说明端口可连接；下面两项应依次为 `302` 和 `401`。登录 Kuma 后打开 `#live` 和 `#dispatch`，确认 `dns.json`、`dispatch.json` 返回 `200`、清单版本一致、矩阵数据新鲜。不要为验收页面提交写操作。
+
+```bash
+for path in /traffic/ /traffic/dispatch.json; do
+  curl -sS --max-time 10 -o /dev/null -w "$path %{http_code}\n" "https://uptime.72602.space$path"
+done
+```
+
+4. 回退代码时，从已验证旧提交的独立工作区重新生成并应用 ConfigMap，再重启、复验。单独 `rollout undo` 不能恢复同名 ConfigMap。若改了清单或导航，一并恢复对应版本。
+
+### 故障定位
+
+| 症状 | 先核对 |
+|---|---|
+| 页面仍是旧版 | `kubectl -n monitor diff -k scripts/token-traffic/`、Pod 启动时间、文件是否列入 Kustomize；导航另查 Kuma 的 `subPath` |
+| 未登录 401，或登录后管理操作 403 | 前者是数据接口预期行为；后者检查会话、管理员身份和同源校验。重启会清空内存会话 |
+| 个别矩阵行未知 | `systemctl status traffic-slb-observe@47.service`（替换为对应 ID），核对 `slb-47.json` 时间与清单版本。缺样不等于零请求 |
+| 读数正常但无法管理 | 检查对应主机 socket 和管理员授权。只读目录仍允许连接已有 socket；不要改为可写挂载。遇到 409 重新读取清单与现值 |
+| 面板正常而业务失败 | 转查入口 TLS、调度器、执行网关和双回源，按私有手册操作。面板重启不会修复转发链路 |
+
+### 主机数据与管理接口
 
 `uptime-traffic-alidns-snapshot.timer` 每两分钟生成 `/run/uptime-traffic/status.json`。部署前先按私有运维仓库 `services/uptime-traffic/README.md` 启用采集器。Pod 只读挂载专用目录，不要把凭据、日志或控制套接字放入该目录。`configuration.cjs` 仅允许已知字段进入页面；快照缺失、超过 6 分钟、错误或比例不一致时展示未知状态，不会触发任何调权。
 
@@ -125,7 +190,7 @@ node --test scripts/token-traffic/*.test.cjs
 
 ## 调整生产 DNS 权重
 
-业务方在阿里云控制台登记第三条默认线路 A 记录后，首次三节点配比为 60:30:10（TTL 600）。登录 [调整分流](https://uptime.72602.space/traffic/#allocation-control) 核对当前云端配置。分别拖动 115、120 滑块，47 取余。点击任一「暂停」只将该节点的目标设为 0，点击「重置」还原云端值。单地址应答占比统计三台的有效样本，不能直接当作 HTTP 请求比例。
+登录[调整分流](https://uptime.72602.space/traffic/#allocation-control)核对当前云端配置。按已登记节点调整目标，47 取余且至少保留 1%。点击「暂停」只将对应节点的目标设为 0，点击「重置」还原云端值。以云端回读为准，不要套用离线演练的示例比例。
 
 管理员点击「应用配比」会先预检，核对当前值和目标值后确认。`POST /traffic/rollout` 在预检字段外还要提供一次性操作 ID。主机端核对每条记录的身份、47 和拟增权节点的健康状态，逐步回读。只有云端回读与目标相符才显示成功。快照刷新前仍可按新值手动发起回退。部分写入失败时，只有中间状态可归因于本次操作、恢复接收方健康且发布锁允许时才尝试恢复原配比。若配置冲突或响应不明，先检查云端配置，不能盲目重发。
 

@@ -1,4 +1,9 @@
-# Traffic SLB — staged request routing
+# Traffic SLB — production request routing
+
+All five public fronts use this scheduler. [Gateway components](../../README.md)
+run as systemd services; the [Traffic dashboard](../../../token-traffic/README.md)
+is a separate k3s workload. Use `ops-private/services/token-fleet/` for deployment.
+The local tests below must not target any serving front or interrupt its feed.
 
 The resolver chooses a **front**. The front terminates HTTPS and chooses a
 **worker** once per HTTP request, including each stream on a single HTTP/2
@@ -8,8 +13,9 @@ late. Building this binary does not activate any listener on an ECS.
 
 ```text
 DNS -> public front -> loopback SLB :23443
-                    -> local edge :19843 OR private return to peer edge :19843
-                    -> that edge's own compression, mTLS and paired origin
+                       |-> local edge :19843
+                       `-> private mTLS :23445 -> peer loopback edge :19843
+                           selected edge -> its own mTLS returns -> paired origin
 ```
 
 The response still traverses the original public front. A 3 Mbps front cannot
@@ -88,6 +94,13 @@ nor an authenticated provider test.
 
 ## Integration boundary
 
+120, e04 and e05 use dedicated SNI routers. 115 uses the shared test-aware
+router and keeps its experimental SNI separate. Only those four routers use
+the `-slb` permit described below. On 47, shared HAProxy checks the scheduler
+and local compression backend for the exact production SNI, with the original
+Web passthrough as final fallback. Use the host-specific procedure in
+`primary-mode.md` there; deleting a permit is not a HAProxy control.
+
 `-check -routes <file> -state <file>` validates a local pair without HTTP
 checks or binding ports. The private fleet projector generates both
 schemas. Membership and generation are fixed per process; only numeric
@@ -140,4 +153,5 @@ front contention, per-host and aggregate memory, client address handling,
 login/OAuth/Helper, SSE, cancellation and WebSocket upgrades. Plan a direct
 SNI bypass and drain in-flight streams on rollback. A worker retiring from
 service must be drained from **both** the L7 policy and DNS, with room for
-cached traffic. No production unit, DNS writer or automatic rollout is installed.
+cached traffic. Building or testing this package installs no production unit,
+DNS writer or automatic rollout.

@@ -6,6 +6,23 @@ title = "UptimeKuma"
 [<i class="fa-solid fa-link"></i> uptime-kuma (https://uptime.72602.space)](https://uptime.72602.space)
 
 
+## Token Traffic：架构与接手
+
+**业务请求**发往 `token.72602.space`。DNS 先选一个公网入口，再由该入口的 Go 调度器按请求选择本机或私网对端的压缩网关，经配对的回源服务访问业务 Ingress。响应仍从原入口返回。关闭面板不会中断调度。
+
+**管理页面**有独立的 Node.js 后端。`uptime.72602.space` 的 Ingress 将 `/` 转到 `uptime-kuma:3001`，将 `/traffic` 转到 `uptime-traffic:8080`。后者是 `monitor` 中的单副本 Deployment，固定运行在 `72602-minipc`，复用 Kuma 镜像中的 Node.js 和 `socket.io-client`，实际启动命令为 `node /opt/traffic/observer.cjs`。它向 Kuma 验证登录，不挂载 Kuma 数据卷。
+
+| 要维护的部分 | 仓库与入口 |
+|---|---|
+| 面板、认证和 API | `docs/scripts/token-traffic/README.md`；`observe.html` 是生产页面，`observer.cjs` 提供静态资源和 API，`auth.cjs` 校验会话，`control.cjs` 调用主机服务 |
+| k3s 部署 | `docs/scripts/token-traffic/kustomization.yaml` 生成同名 ConfigMap；`docs/manifests/uptimekuma/` 中的 `traffic.yaml` 定义 Deployment 和 Service，`ingress.yaml` 定义路径 |
+| 业务网关与调度器 | `docs/scripts/token-gateway/README.md` 说明 Go 组件；`ops-private/services/token-fleet/README.md` 记录 systemd 部署、回源与分机回退。47 使用共享 HAProxy，115 保持实验域名隔离 |
+| 采集与管理 | `ops-private/services/uptime-traffic/` 负责 AliDNS 快照；`services/token-fleet/` 和 `services/token-secondary/control/` 负责节点、调度观测和受限控制 |
+
+Pod 只读挂载两个主机目录：从 `/run/uptime-traffic/` 读取快照，通过 `/run/token-secondary-control/` 下的 Unix socket 请求主机执行已授权操作。Pod 不持有云凭据。矩阵缺数据先查 `traffic-slb-observe@`，不要停止给生产调度器推送负载的 `traffic-slb-feed@`。
+
+只改面板请直接看[单独更新 Token Traffic 面板](#单独更新-token-traffic-面板)。推送 Git 和发布 Hugo 站点都不会自动更新面板。
+
 [Token 入口监测（需通过 Kuma 鉴权）](https://uptime.72602.space/traffic/) · [浏览器本地模拟（需通过 Kuma 鉴权）](https://uptime.72602.space/traffic/lab/)
 
 ### 🚀Installation
@@ -151,7 +168,7 @@ Ingress 使用 `nginx`，由 `lets-encrypt` 签发 TLS：`/` 路由到 `uptime-k
 服务端通过 Kuma `loginByToken` 验证现有登录，成功后签发 5 分钟的独立会话。
 会话仅保存在观察服务内存，重启后需要重新验证。不要记录请求头、会话 Cookie 或令牌。
 随后在已登录 Kuma 的浏览器中检查 `/traffic/` 和 `/traffic/lab/` 均可正常使用。
-主机 timer 每两分钟只读采集 AliDNS 配置；页面另每分钟查询两台权威 DNS 并保留一小时样本。
+主机 timer 每两分钟只读采集 AliDNS 配置；Node.js 后端另每分钟查询两台权威 DNS 并保留一小时样本。
 快照缺失、报错或超过 6 分钟时显示未知。DNS 样本与配置都不是实际请求量。
 当前 Traffic 管理面已在 72602 生产使用。节点列表由节点注册表投影动态生成，
 可显示 3–10 个节点；没有 DNS 身份、尚待接入的节点只显示监控，不进入调权发布。
@@ -213,32 +230,61 @@ AliDNS 身份及当前权重；执行后逐步回读云端结果核验，不能�
 主机调度器只恢复自动暂停节点。
 升级时 Kuma 数据库中的监控项和通知配置原为 0，需在 UI 中按需配置。
 
-静态页面资源更新后重新生成 ConfigMap 并重启观察服务，以刷新内存中的资源：
+### 单独更新 Token Traffic 面板
+
+在 `72602-minipc` 的 `docs` 仓库根目录执行。仅更新前端或 Node.js 代码时，先核对差异并保存旧版 ConfigMap 的数据。`diff` 返回 `1` 表示有差异，超过 `1` 时先排查错误。
 
 ```bash
+test "$(hostname)" = 72602-minipc && test "$(kubectl config current-context)" = default || exit 1
+node --test scripts/token-traffic/*.test.cjs
+kubectl -n monitor diff -k scripts/token-traffic/
+```
+
+确认变更后在同一终端保留回退文件路径。固定名称的 ConfigMap 更新后需要重启观察服务，因为页面和后端代码在启动时加载。
+
+```bash
+backup=$(mktemp /tmp/opencode/uptime-traffic.XXXXXXXX.json)
+kubectl -n monitor get configmap uptime-traffic -o json |
+  python3 -c 'import json,sys; d=json.load(sys.stdin); print(json.dumps(dict(apiVersion="v1",kind="ConfigMap",metadata=dict(name="uptime-traffic"),data=d["data"])))' > "$backup"
+test -s "$backup" || exit 1
+echo "$backup"
 kubectl -n monitor apply -k scripts/token-traffic/
 kubectl -n monitor rollout restart deployment/uptime-traffic
 kubectl -n monitor rollout status deployment/uptime-traffic --timeout=120s
 ```
 
-修改 `nav.js` 时还需重启 Kuma，因为它通过 `subPath` 挂载。
+验证观察服务已就绪，并检查匿名面板与数据接口仍受保护：
+
+```bash
+kubectl -n monitor get deployment/uptime-traffic service/uptime-traffic
+for path in /traffic/ /traffic/dispatch.json; do
+  curl -sS -o /dev/null -w "$path %{http_code}\n" "https://uptime.72602.space$path"
+done
+```
+
+未登录时 `/traffic/` 应返回 `302`，`/traffic/dispatch.json` 应返回 `401`。登录后打开 `/traffic/#dispatch`，确认 `dispatch.json` 返回 `200`、五行数据新鲜。若接口意外匿名返回数据，先将观察服务缩容为零以关闭 Traffic 路由后端，Kuma 主站仍可用：
+
+```bash
+kubectl -n monitor scale deployment/uptime-traffic --replicas=0
+```
+
+修复后恢复单副本并重做匿名与登录验证。若更新后面板异常，将保存的 ConfigMap 恢复并重启观察服务：
+
+```bash
+kubectl -n monitor apply -f "$backup"
+kubectl -n monitor scale deployment/uptime-traffic --replicas=1
+kubectl -n monitor rollout restart deployment/uptime-traffic
+kubectl -n monitor rollout status deployment/uptime-traffic --timeout=120s
+```
+
+`nav.js` 通过 `subPath` 挂载到 Kuma；只有该导航脚本有变更时，再单独重启 `uptime-kuma` 使导航更新生效。
 
 ```bash
 kubectl -n monitor rollout restart deployment/uptime-kuma
 kubectl -n monitor rollout status deployment/uptime-kuma --timeout=300s
 ```
 
-如果匿名访问能获取面板或数据，先用 `kubectl -n monitor scale deployment/uptime-traffic --replicas=0`
-关闭面板，保持 Kuma 主站可用；修复后再恢复一个副本，重新验证匿名与登录两种状态。若要撤除观察面板，
-先恢复只含 Kuma `/` 路由的 Ingress，并从 v2 Kuma Deployment 移除导航挂载及
-`dashboard-link` init container，然后再删除观察服务、Service 和 ConfigMap。
-
-回滚主机快照集成时，先恢复并确认不挂载 `/run/uptime-traffic` 的鉴权版观察服务正常，再停止 timer：
-
-```bash
-sudo systemctl disable --now uptime-traffic-alidns-snapshot.timer
-sudo systemctl stop uptime-traffic-alidns-snapshot.service
-```
+撤除面板时，先恢复只含 Kuma `/` 路由的 Ingress，并从 Kuma Deployment 移除导航挂载及 `dashboard-link` init container，再删除观察服务、Service 和 ConfigMap。保留主机采集器：生产调度推送也依赖 AliDNS 快照，快照失效会使执行节点被撤出。
 
 {{% /tab %}}
 {{< /tabs >}}

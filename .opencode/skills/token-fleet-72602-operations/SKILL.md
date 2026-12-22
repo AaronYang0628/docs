@@ -1,9 +1,22 @@
 ---
 name: token-fleet-72602-operations
-description: Use for the 72602 private Token scheduler, e04/yh and e05/rxt gateways, their telemetry, direct fallback and authorized public canary.
+description: Use for the five production Token gateways and request scheduling in 72602, including traffic-slb, e04/yh, e05/rxt, host telemetry, worker drain and direct fallback.
 ---
 
 # Token fleet
+
+Start at `scripts/token-gateway/README.md` for the Go data path and
+`scripts/token-traffic/README.md` for the independent Node.js management API.
+For the `/traffic/` page or its Pod, also use `uptime-kuma-72602-operations`.
+Deploying Hugo or restarting the dashboard does not deploy a gateway.
+
+All five fronts serve production: 47 (ay) uses shared HAProxy, 115 preserves
+the independent test SNI, and 120, e04 (yh) and e05 (rxt) use dedicated routers.
+Read `services/token-fleet/{README.md,TODO.md,e05-public/README.md,primary-mode.md}`
+in the private repository. Recheck live state; never run isolation procedures
+on those fronts. `traffic-slb-observe@` collects the display counters;
+`traffic-slb-feed@` supplies live scheduling state. Do not interrupt feeds
+to diagnose a stale dashboard.
 
 Run from `72602-minipc`. Use the pinned `slb_stage.metadata` and `remote`
 helpers in `~/Ops/ops-private/services/token-fleet/` for each connection;
