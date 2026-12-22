@@ -7,8 +7,8 @@ description = "Sub2API pre-upgrade backup and recovery runbook"
 
 - Database: PostgreSQL (`database/postgresql-0`), DB/user `sub2api`
 - Git source: `manifests/sub2api-argocd.yaml`, owned by `argocd/ops-docs`
-- Current release: OCI chart `0.1.36`, application `0.2.31`
-- Application image: `ghcr.io/wei-shaw/sub2api@sha256:6a5f47f40c4906fca1819ce612a7fc4cd8a81cdc11721e0ebc14008d52aefba6`
+- Current release: OCI chart `0.1.37`, application `0.2.32`
+- Application image: `ghcr.io/wei-shaw/sub2api@sha256:abc40071117fc63695d76b5224d9ba01f118b2437be66223096187606cc9af33`
 - Runtime data: `application/sub2api-data`, `10Gi`, `local-path`, `RWO`
 - Redis data: `8Gi`, `local-path`, `RWO`; AOF is enabled
 - Runtime Secrets: `application/sub2api-auth`,
@@ -856,6 +856,39 @@ sha256sum -c "$BACKUP_DIR/SHA256SUMS"
   new Git revert of `33809eb22b6951a301468fe67cf577db08621813` to chart `0.1.35`.
   Database recovery requires an isolated restore followed by a deliberate
   configuration switch.
+
+### Verified upgrade: 2026-12-22 (chart 0.1.37 / application 0.2.32)
+
+- Backup directory: `/home/aaron/Ops/backups/sub2api/upgrade-20261222T034052Z`
+  (directory mode `700`). It contains the scoped PostgreSQL dump, mounted
+  `/app/data` archive, and validation listings/checksums. `sub2api.dump` was
+  140,781,396 bytes (SHA-256
+  `b6b4bea65dae3989ede6da9ad97bf38096b1ca5cab714915cb52212a15b7f8f6`);
+  `pg_restore --list` returned 1,260 lines. `sub2api-data.tgz` was 111,897
+  bytes (SHA-256
+  `1a72f78b369b04ac10368a67d1bfb66900d7b1e6f3f1f70538d73d56234ee66c`); its
+  tar listing returned 10 entries. Listing hashes were `dump.list`
+  `1f0633c52a665ba368e8f21240e6541c77b262d91c96c7a52cccf9d5d23c4956` and
+  `data.list`
+  `9584236910c0f51fd203b9d7099b2675c60763147023c6d949fca9a8cccd4fcc`. All
+  checksums passed.
+- Chart `0.1.37` / app `0.2.32` was published from mirror PR #28, merged at
+  `a7c52349fcfebd748d38dfe49e23c059200cc74e`; package SHA-256 was
+  `af206cc0c4218b425eec8f6cd3ef09bf602c22c4782815898be6a0191f78facd` and OCI
+  manifest digest was
+  `sha256:a499356346413b6527f0aba337e166e3d5b7f1f7f2e9f2ce8947d2d71bb7e7f7`.
+  GitOps commit `fefc52af0b1eebcf835bbcf3b392a6a05689bce0` changed only chart
+  `targetRevision`, from `0.1.36` to `0.1.37`.
+- Parent and child Applications were `Synced/Healthy`, operation `Succeeded`;
+  Deployment was 1/1 and Pod `sub2api-7c7dffbb4d-tc4s5` was Ready with 0
+  restarts and the target image digest. Internal `/health` returned
+  `{"status":"ok"}`. Redis was 1/1 Ready; Sub2API, Helper, and Redis PVCs
+  were Bound. Public root, settings, Helper health, and Sub2API health returned
+  HTTP 200; settings reported `0.2.32`.
+- No backend or migrations SQL files changed between `v0.2.31` and `v0.2.32`;
+  no migration detail is asserted. Deployment rollback is a new Git revert to
+  chart `0.1.36`. Migrations are forward-only; database recovery requires an
+  isolated restore followed by a deliberate configuration switch.
 
 ### Restore PostgreSQL Safely
 

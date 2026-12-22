@@ -22,12 +22,50 @@ kubectl -n application get pods,svc,ingress,pvc
 kubectl -n application get certificate,certificaterequest,order,challenge
 ```
 
-The expected values are OCI chart `0.1.36`, application `0.2.31`, image
-`ghcr.io/wei-shaw/sub2api@sha256:6a5f47f40c4906fca1819ce612a7fc4cd8a81cdc11721e0ebc14008d52aefba6`
+The expected values are OCI chart `0.1.37`, application `0.2.32`, image
+`ghcr.io/wei-shaw/sub2api@sha256:abc40071117fc63695d76b5224d9ba01f118b2437be66223096187606cc9af33`
 (Linux amd64),
 namespace `application`, and host
 `token.72602.space`. The application PVC is `10Gi`; the Redis PVC is `8Gi`
 with AOF enabled. Both use `local-path` and `RWO`.
+
+### Verified upgrade: 2026-12-22 (chart 0.1.37 / application 0.2.32)
+
+Upstream stable `v0.2.32` was published at `2026-12-22T03:05:24Z`. Mirror PR
+#28 merged at `a7c52349fcfebd748d38dfe49e23c059200cc74e`. Candidate commit
+`04295ce0c438f0e9d746981505ff157ea21b462a` passed Chart CI run `50964507428`
+and Mirror CI run `50964507332`; Publish run `50964816765` and Pages run
+`50964816869` succeeded. Chart package SHA-256 is
+`af206cc0c4218b425eec8f6cd3ef09bf602c22c4782815898be6a0191f78facd`; OCI
+manifest digest is
+`sha256:a499356346413b6527f0aba337e166e3d5b7f1f7f2e9f2ce8947d2d71bb7e7f7`.
+The Linux amd64 application image is
+`ghcr.io/wei-shaw/sub2api@sha256:abc40071117fc63695d76b5224d9ba01f118b2437be66223096187606cc9af33`.
+
+GitOps commit `fefc52af0b1eebcf835bbcf3b392a6a05689bce0` changed only
+`targetRevision` from chart `0.1.36` to `0.1.37`. Backup artifacts and
+validation are recorded in [Backup & Restore](../backup/). Parent and child
+Applications were `Synced/Healthy`, operation `Succeeded`; the child target and
+observed chart were `0.1.37`. Deployment was 1/1; Pod
+`sub2api-7c7dffbb4d-tc4s5` was Ready with 0 restarts and its image ID matched
+the target digest. Internal Service endpoint `10.42.0.217:8080` returned
+`{"status":"ok"}` from `/health`; dedicated Redis was 1/1 Ready at
+`10.42.0.16:6379`, and Sub2API, Helper, and Redis PVCs were Bound. Public root,
+settings, Helper health, and Sub2API health returned HTTP 200; public settings
+reported `0.2.32`, HTML root had two Helper markers, and JSON settings had none.
+The Helper remained 1/1 Ready with 0 restarts and `/_helper/healthz` returned
+HTTP 200.
+
+Release notes include Claude Opus/Sonnet 5.6 and Bedrock global inference,
+customizable composite no-account errors, expanded Kimi/GLM/MiniMax models and
+fallback pricing, and fixes to Codex OAuth/Responses, Antigravity routing, and
+MiniMax image and usage behavior. Billing corrections include Kimi fallback and
+cache pricing and free `glm-4.6v-flash`. Tree comparison found no backend or
+migrations SQL file changes between `v0.2.31` and `v0.2.32`; no migration is
+asserted. Deployment rollback is a new Git revert of
+`fefc52af0b1eebcf835bbcf3b392a6a05689bce0` to chart `0.1.36`. Database
+recovery requires an isolated restore followed by a deliberate configuration
+switch.
 
 ### Sync From Git
 
@@ -564,7 +602,7 @@ index digest is
 `sha256:cc90a38bc755cc177eb410ebb4e7f09747eea0bd88fc542f955d18a7e6d9022a`; the
 Linux amd64 child manifest is
 `sha256:6cc557ee7d400ac40d35a4864948426cbaf620897cc7691ccc426945c795275c`.
-The Sub2API chart is currently `0.1.36`.
+The Sub2API chart is currently `0.1.37`.
 
 Check browser injection and public settings with their expected `Accept`
 headers. The HTML root has exactly two literal
