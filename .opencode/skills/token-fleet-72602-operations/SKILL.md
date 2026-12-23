@@ -11,7 +11,8 @@ in that checkout. Run `~/Ops/rillmesh/rillmesh status --json` for read-only
 snapshots. Exit 3 means partial data; exit 0 is not a deployment health check.
 All gateway paths below are relative to RillMesh. Never edit the legacy
 runtime copy, which installed systemd units may still be using.
-For the `/traffic/` page or its Pod, also use `uptime-kuma-72602-operations`.
+For the `rillmesh.72602.space` panel or its Pod, also use `uptime-kuma-72602-operations`.
+For visual-only tasks, follow `docs/ui-handoff.md` in RillMesh and use offline fixtures.
 Deploying Hugo or restarting the dashboard does not deploy a gateway.
 
 All five fronts serve production: 47 (ay) uses shared HAProxy, 115 preserves

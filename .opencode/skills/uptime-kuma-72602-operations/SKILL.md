@@ -31,6 +31,7 @@ of routine monitor or dashboard changes.
 Read `content/Installation/Monitor/UptimeKuma/_index.md` in docs for Kuma and
 the shared Ingress. For Traffic, first switch to `~/Ops/rillmesh` on
 `72602-minipc` and read `AGENTS.md` and `scripts/token-traffic/README.md`.
+For visual-only changes use `docs/ui-handoff.md` in RillMesh; no live access is needed.
 The independent `monitor/rillmesh` Ingress at `https://rillmesh.72602.space/`
 routes to `monitor/uptime-traffic:8080`. Its source is RillMesh's
 `manifests/uptimekuma/rillmesh-ingress.yaml`. Keep the existing Kuma `/traffic/`

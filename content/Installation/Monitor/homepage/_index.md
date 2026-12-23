@@ -177,6 +177,25 @@ Official Documentation: [https://gethomepage.dev/](https://gethomepage.dev/)
 
 {{< /tabs >}}
 
+### 72602 页面配置更新
+
+72602 现行 Homepage 通过 `argocd/homepage` 从 `main` 的
+`manifests/homepage` 自动同步，站点为
+[https://port.72602.space/](https://port.72602.space/)。Media 书签包含[暖雀网](https://www.nuanque.com/)，
+72602 Hosted 包含 [Magpie](https://magpie.72602.space/)，
+Cluster Management 包含 [Token分流监控](https://rillmesh.72602.space/)。
+未登录访问 Magpie 返回 HTTP `401` 是预期的登录挑战。
+
+在 docs 仓库根目录更新源文件 `manifests/homepage/config/bookmarks.yaml` 或
+`manifests/homepage/config/services.yaml`，然后运行生成脚本：
+
+```bash
+./scripts/gen-homepage-configmap.sh
+```
+
+检查源文件与生成结果后提交并推送 `main`；ArgoCD 自动同步后检查
+`https://port.72602.space/`。不要直接编辑生成的 ConfigMap。
+
 
 
 ### FAQ

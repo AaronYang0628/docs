@@ -8,30 +8,17 @@ title = "UptimeKuma"
 ## Token Traffic：架构与接手
 
 Token Traffic 网关、调度、面板、采集和 Traffic ConfigMap 均由私有
-[RillMesh 仓库](https://github.com/AaronYang0628/rillmesh)维护。本手册只记录 Kuma
-安装和共享集成边界。RillMesh 的本地工作目录为 `~/Ops/rillmesh`；从 docs 仓库根目录操作时，
-使用 `$HOME/Ops/rillmesh`。
-
-在 `72602-minipc` 的 docs 根目录查看项目总览、CLI 和各自负责的组件：
-
-- `$HOME/Ops/rillmesh/README.md`：项目入口与维护概览。
-- `$HOME/Ops/rillmesh/docs/cli.md`：支持的操作和执行方式。
-- `$HOME/Ops/rillmesh/scripts/token-traffic/README.md`：Traffic 面板与 ConfigMap 生成。
-- `$HOME/Ops/rillmesh/services/token-fleet/README.md`：Token 网关与调度运维。
-- `"$HOME/Ops/rillmesh/rillmesh" status --json`：只读状态检查；退出码 `0` 表示检查完整，`3` 表示部分检查，均不构成服务健康证明。按 CLI 文档解释结果。
+[RillMesh 仓库](https://github.com/AaronYang0628/rillmesh)维护。本页记录 Kuma
+安装与共享集成边界；Token Traffic 操作请从该仓库的 `scripts/token-traffic/` 查找入口。
+只调整外观时，按 [UI 交接指南](https://github.com/AaronYang0628/rillmesh/blob/main/docs/ui-handoff.md)
+在 RillMesh 的 `scripts/token-traffic/` 中离线预览，保留现有功能。
 
 Kuma 工作负载、共享 Ingress 和 PVC 仍由 docs 仓库 `manifests/uptimekuma/` 管理。
-RillMesh 仓库负责生成 Traffic ConfigMap 及 `traffic.yaml`。Kuma 的 `nav.js` 从该
-ConfigMap 挂载，因此更新导航脚本后需按 RillMesh 文档刷新 Kuma；普通面板更新
-只重启 Traffic。不要停止主机采集器，生产调度依赖其数据。
+RillMesh 负责 Token Traffic 相关逻辑及其集成资源。
 
-RillMesh 面板现通过独立 Ingress 提供
-[https://rillmesh.72602.space/](https://rillmesh.72602.space/)。根路径及
-`/dispatch.json`、`/release.json` 需要认证；未登录时从旧 Kuma 的同源
-`/traffic/` 入口进入登录，完成一次交接后返回独立域名。旧 `/traffic/`
-入口与 Kuma `nav.js` 保留。独立 Ingress 清单
-`manifests/uptimekuma/rillmesh-ingress.yaml` 和面板服务由私有
-[RillMesh 仓库](https://github.com/AaronYang0628/rillmesh)维护。
+RillMesh 面板通过独立入口
+[https://rillmesh.72602.space/](https://rillmesh.72602.space/) 提供。Kuma 中保留
+`/traffic/` 作为登录交接入口；未登录访问独立面板时会跳转至 Kuma 完成登录，再返回独立域名。
 
 ### 🚀Installation
 
@@ -61,8 +48,8 @@ kubectl apply -f manifests/uptimekuma/pvc.yaml
 
 <p> <b>2.apply</b> Traffic 集成与 Kuma </p>
 
-首装前先在 `~/Ops/rillmesh` 按 `scripts/token-traffic/README.md` 的「首次安装面板」步骤
-安装 Traffic。随后回到 docs 根目录，确认导航配置已存在，再部署 Kuma：
+首装前按私有 RillMesh 仓库 `scripts/token-traffic/` 中的面板安装说明准备 Traffic。
+随后确认导航配置已存在，再部署 Kuma：
 
 ```bash
 kubectl -n monitor get configmap uptime-traffic || exit 1
@@ -105,24 +92,12 @@ curl -sS -o /dev/null -w '%{http_code}\n' https://uptime.72602.space/
 ```
 
 共享 Ingress 使用 `nginx` 和 `lets-encrypt`；`/` 路由到 `uptime-kuma:3001`，`/traffic`
-路由到 `uptime-traffic:8080`。`nav.js` 依赖 Traffic ConfigMap；如更新该文件，
-按 RillMesh 文档完成相应 Kuma 导航刷新。
+保留为指向 `uptime-traffic:8080` 的登录交接入口。`nav.js` 通过 `subPath` 挂载，只有它变更时才需要额外重启 Kuma。
 
 ### 单独更新 Token Traffic 面板
 
-面板、Traffic ConfigMap 和 `traffic.yaml` 由 RillMesh 负责。切换到 `~/Ops/rillmesh`，
-按 `scripts/token-traffic/README.md` 的面板更新步骤执行。
-Kuma 的 Service、Ingress、PVC 和主工作负载仍按 `manifests/uptimekuma/` 管理。Traffic
-更新应独立于 Kuma 升级；仅当 `nav.js` 发生变化时，才按项目说明刷新 Kuma 导航。
-
-状态检查入口：
-
-```bash
-"$HOME/Ops/rillmesh/rillmesh" status --json
-```
-
-该命令只读；退出码 `0` 表示检查完整，`3` 表示部分检查。检查完整不等于网关或面板健康，
-具体字段和处理步骤以 `$HOME/Ops/rillmesh/docs/cli.md` 为准。不要停止采集器。
+面板与其集成由私有 RillMesh 仓库负责，更新时按 `scripts/token-traffic/` 中的说明操作。
+Kuma 的 Service、Ingress、PVC 和主工作负载仍按 `manifests/uptimekuma/` 管理。
 
 ### ZJLAB Tunnel Push Monitors
 

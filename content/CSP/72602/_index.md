@@ -245,27 +245,18 @@ certificate, a `10Gi` `local-path` RWO application PVC, and an `8Gi`
 [Uptime Kuma deployment]({{% relref "/Installation/Monitor/UptimeKuma" %}})
 is managed manually in `monitor`; Kuma workloads, the shared Ingress, and PVC
 remain owned by `manifests/uptimekuma/`. Its single `2Gi` `local-path` PVC
-stores `/app/data`. The private
-[RillMesh repository](https://github.com/AaronYang0628/rillmesh) owns Token
-Traffic, its ConfigMap generator, and `traffic.yaml`; its local checkout is
-`~/Ops/rillmesh`. From the docs repository root, use
-`$HOME/Ops/rillmesh/README.md`, `$HOME/Ops/rillmesh/docs/cli.md`,
-`$HOME/Ops/rillmesh/scripts/token-traffic/README.md`, and
-`$HOME/Ops/rillmesh/services/token-fleet/README.md`. Its read-only
-`"$HOME/Ops/rillmesh/rillmesh" status --json` returns `0` for complete checks
-or `3` for partial checks; neither result proves service health. Keep Traffic
-operations separate from Kuma upgrades, and do not stop the host collector.
+stores `/app/data`. Token Traffic logic and its operational handoff belong to
+the private [RillMesh repository](https://github.com/AaronYang0628/rillmesh);
+see `scripts/token-traffic/` and the [UI handoff](https://github.com/AaronYang0628/rillmesh/blob/main/docs/ui-handoff.md)
+for offline visual changes.
 See the
 [offline backup and restore procedure]({{% relref "/Buckup/uptimekuma" %}})
 before changing the Kuma version.
 
-The RillMesh panel is available at `https://rillmesh.72602.space/` through its
-own Ingress. Its manifest, `manifests/uptimekuma/rillmesh-ingress.yaml`, and
-service are maintained in the private RillMesh repository; follow that
-project's integration instructions. Unauthenticated access to the root,
-`/dispatch.json`, and `/release.json` requires login. The existing Kuma
-same-origin `/traffic/` entry hands off to the panel after login and remains
-available with Kuma `nav.js`.
+RillMesh has an independent entry at
+[https://rillmesh.72602.space/](https://rillmesh.72602.space/). Kuma's
+`/traffic/` entry remains available for login handoff; an unauthenticated visit
+to the independent panel redirects to Kuma and returns to RillMesh after login.
 
 ### Ops Docs Publishing
 
