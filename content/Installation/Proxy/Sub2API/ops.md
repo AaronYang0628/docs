@@ -596,13 +596,13 @@ unset SUB2API_API_TOKEN MODEL_ID
 ### Sub2API Helper
 
 The current Helper image is
-`ghcr.io/aaronyang0628/sub2api-helper:sha-470ca2754ae3ea2760e71d2acfd8b2a444a86a6f`
-(GitOps commit `6b4848302f7e5e4fb74e6b00681c9b925e0238bd`). Its verified OCI
+`ghcr.io/aaronyang0628/sub2api-helper:sha-628eec88e4c6882a2f8c692fd51593757888b4c0`
+(GitOps commit `3c3c674edf71227ec850d3c52919577f8607dfbe`). Its verified OCI
 index digest is
-`sha256:cc90a38bc755cc177eb410ebb4e7f09747eea0bd88fc542f955d18a7e6d9022a`; the
+`sha256:be44f11dd1c647c1e0db11ad71727d34f6cfae5df5a76e19294e3976add50630`; the
 Linux amd64 child manifest is
-`sha256:6cc557ee7d400ac40d35a4864948426cbaf620897cc7691ccc426945c795275c`.
-The Sub2API chart is currently `0.1.37`.
+`sha256:4d102fbc0a7fd07934bd85643e8eb90891debc01d0178f6dc406ea1ad7d65287`.
+The Sub2API chart and application are currently `0.1.37` and `0.2.32`.
 
 Check browser injection and public settings with their expected `Accept`
 headers. The HTML root has exactly two literal
@@ -1555,6 +1555,45 @@ HTTP 200; Helper health reported `0.2.30`. Public settings reported Sub2API
 `quick_check` passed and the existing index was present. The gallery round
 captured in the snapshot was later marked interrupted during Helper restart;
 no gallery jobs remained after rollout.
+
+#### Verified Helper deployment: 2026-12-23
+
+Helper source commit
+[`628eec88e4c6882a2f8c692fd51593757888b4c0`](https://github.com/AaronYang0628/sub2api-helper/commit/628eec88e4c6882a2f8c692fd51593757888b4c0),
+released at `2026-12-23T07:55:52Z`, adds scheduled group promotions, pricing
+sync, and break-even recommendations. Test run `51281005831` and aligned
+release run `51282672095` succeeded. The OCI index digest is
+`sha256:be44f11dd1c647c1e0db11ad71727d34f6cfae5df5a76e19294e3976add50630`,
+with amd64 manifest
+`sha256:4d102fbc0a7fd07934bd85643e8eb90891debc01d0178f6dc406ea1ad7d65287`.
+GitOps commit `3c3c674edf71227ec850d3c52919577f8607dfbe` changed only the Helper
+image from `sha-470ca2754ae3ea2760e71d2acfd8b2a444a86a6f` to
+`sha-628eec88e4c6882a2f8c692fd51593757888b4c0`. The source adds table
+`group_campaigns` and idempotent index `group_campaigns_open`.
+
+The protected pre-upgrade archive
+`/home/aaron/Ops/backups/sub2api-helper/preupgrade-20261223T082607Z.tar`
+was mode `600`, 11,837,440 bytes, SHA-256
+`a253519016a7fc85fd89b84987f7fd9c65179f481a38a65c52d6650af25e82ab`. It
+contains the Helper database, matching key, and price cache; SQLite integrity
+passed and active gallery, round, and benchmark counts were zero.
+
+By `08:29Z`, `ops-docs` revision `3c3c674` and Sub2API chart `0.1.37` were
+`Synced/Healthy`. Helper Pod `sub2api-helper-7f9f496469-6jsz2`
+(`254108bc-48d4-40bb-b0eb-452319495e72`) was Ready 1/1 with zero restarts and
+the expected runtime index digest. Endpoint `10.42.0.233:8080` was ready and
+the PVC remained Bound with UID `6dd012fb-4986-4a4b-9b49-daf25dfbc2bc`.
+Internal Helper health reported `0.2.30`; SQLite `quick_check` returned `ok`
+with the table and index present. Public `/health`, `/_helper/healthz`, and
+`/_helper/setup` returned HTTP 200. Public settings reported Sub2API `0.2.32`
+with no Helper marker; HTML root had two injection markers. Main Sub2API and
+dedicated Redis were healthy. Continuous sampling was not performed.
+
+For configuration rollback, revert GitOps commit
+`3c3c674edf71227ec850d3c52919577f8607dfbe` to the prior image. For data
+recovery, restore the pre-upgrade archive above and pair it with the prior
+image. Follow the
+[upstream Helper recovery guidance](https://github.com/AaronYang0628/sub2api-helper/blob/628eec88e4c6882a2f8c692fd51593757888b4c0/docs/deployment.md#upgrade-and-rollback).
 
 Git commit `f938da3` adds the separate Git-owned
 `manifests/sub2api-helper-ingress.yaml`, included by
