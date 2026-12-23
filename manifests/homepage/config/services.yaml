@@ -27,6 +27,14 @@
         namespace: monitor
         app: uptime-kuma
         showStats: true
+    - Token分流监控:
+        icon: mdi-lan
+        href: https://rillmesh.72602.space/
+        description: RillMesh · 网关负载与请求调度
+        siteMonitor: https://rillmesh.72602.space/
+        namespace: monitor
+        app: uptime-traffic
+        showStats: true
     - Ops Agent:
         icon: terminal
         href: https://ops.agent.72602.space
@@ -59,6 +67,14 @@
         description: https://console.minio.72602.space
         siteMonitor: https://console.minio.72602.space
 - 72602 Hosted:
+    - Magpie:
+        icon: mdi-bird
+        href: https://magpie.72602.space/
+        description: magpie.72602.space
+        siteMonitor: https://magpie.72602.space/
+        namespace: magpie
+        app: magpie-proxy
+        showStats: true
     - API-CAFE:
         icon: https://raw.githubusercontent.com/AaronYang0628/docs/refs/heads/main/static/icons/alembic.jpg
         href: https://token.72602.space
