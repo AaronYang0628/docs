@@ -28,14 +28,17 @@ of routine monitor or dashboard changes.
 
 ## Token Traffic dashboard
 
-Read `scripts/token-traffic/README.md` and `content/Installation/Monitor/UptimeKuma/_index.md`.
+Read `content/Installation/Monitor/UptimeKuma/_index.md` in docs for Kuma and
+the shared Ingress. For Traffic, first switch to `~/Ops/rillmesh` on
+`72602-minipc` and read `AGENTS.md` and `scripts/token-traffic/README.md`.
 `/traffic/` routes to `monitor/uptime-traffic:8080` on `72602-minipc`, not
 the Kuma server. The separate Pod runs `node /opt/traffic/observer.cjs`
 from the generated `uptime-traffic` ConfigMap, delegates login to Kuma and
 reads host snapshots. For the host collectors, control sockets or gateway
 path use `token-fleet-72602-operations` and the private fleet runbook.
 
-For panel code, compare `kubectl -n monitor diff -k scripts/token-traffic/`,
+For an authorized panel release from the RillMesh root (not docs),
+compare `kubectl -n monitor diff -k scripts/token-traffic/`,
 apply that Kustomization and restart only `deployment/uptime-traffic`.
 `manifests/uptimekuma/traffic.yaml` owns the Deployment and Service. Changing
 `nav.js` also requires restarting Kuma because of its `subPath`. Verify the

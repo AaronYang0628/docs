@@ -5,8 +5,12 @@ description: Use for the five production Token gateways and request scheduling i
 
 # Token fleet
 
-Start at `scripts/token-gateway/README.md` for the Go data path and
-`scripts/token-traffic/README.md` for the independent Node.js management API.
+The source of truth is the private `AaronYang0628/rillmesh` project.
+On `72602-minipc`, read `~/Ops/rillmesh/AGENTS.md` and `docs/source-handoff.md`
+in that checkout. Run `~/Ops/rillmesh/rillmesh status --json` for read-only
+snapshots. Exit 3 means partial data; exit 0 is not a deployment health check.
+All gateway paths below are relative to RillMesh. Never edit the legacy
+runtime copy, which installed systemd units may still be using.
 For the `/traffic/` page or its Pod, also use `uptime-kuma-72602-operations`.
 Deploying Hugo or restarting the dashboard does not deploy a gateway.
 
@@ -19,7 +23,7 @@ on those fronts. `traffic-slb-observe@` collects the display counters;
 to diagnose a stale dashboard.
 
 Run from `72602-minipc`. Use the pinned `slb_stage.metadata` and `remote`
-helpers in `~/Ops/ops-private/services/token-fleet/` for each connection;
+helpers in `~/Ops/rillmesh/services/token-fleet/` for each connection;
 verify the local hostname, SSH alias, host key and remote identity. Only
 `ecs-yh-99` and `ecs-rxt-99` are expansion machines. Use the existing
 secondary, WRQ, HAProxy and Aliyun skills for their respective resources.
