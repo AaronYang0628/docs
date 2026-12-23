@@ -2,11 +2,11 @@
 ### Repo Info
 Vists Ay's DEV docs -> https://aaronyang0628.github.io/docs/
 
-### Token 网关与 Traffic 管理面（72602）
+### RillMesh · Token 网关与 Traffic 管理面
 
-- [接手指南：架构、部署、验证和回滚](scripts/token-traffic/README.md) · [线上面板](https://uptime.72602.space/traffic/) · [安装手册](content/Installation/Monitor/UptimeKuma/_index.md)
-- `uptime.72602.space/traffic/` 是独立的 Node.js 服务，运行在 k3s `monitor/uptime-traffic`，借用 Kuma 登录。前后端由 Kustomize 打包为 ConfigMap，手动部署。
-- `token.72602.space` 是业务入口。[Go 网关](scripts/token-gateway/README.md)与[请求调度器](scripts/token-gateway/cmd/traffic-slb/README.md)通过 systemd 运行。主机安装、回源、监控和回退见私有仓库 `ops-private/services/token-fleet/README.md`。发布 Hugo 手册不会更新这些服务。
+业务网关、隔离实验和管理面统一维护在私有仓库 [RillMesh](https://github.com/AaronYang0628/rillmesh)。在 `72602-minipc` 用 `~/Ops/rillmesh/rillmesh status --json` 读取集群快照。发布此手册不会更新网关。
+
+[CLI 说明](https://github.com/AaronYang0628/rillmesh/blob/main/docs/cli.md) · [线上面板](https://uptime.72602.space/traffic/) · [Kuma 集成](content/Installation/Monitor/UptimeKuma/_index.md)
 
 ### Available Assets
 - helm chart

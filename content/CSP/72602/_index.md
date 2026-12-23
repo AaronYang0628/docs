@@ -242,11 +242,19 @@ certificate, a `10Gi` `local-path` RWO application PVC, and an `8Gi`
 `local-path` RWO Redis PVC with AOF enabled.
 
 [Uptime Kuma deployment]({{% relref "/Installation/Monitor/UptimeKuma" %}})
-is managed manually in `monitor` using `scripts/token-traffic/` for the
-ConfigMap and `manifests/uptimekuma/` for the workloads and routes. Kuma
-uses a single `2Gi` `local-path` PVC mounted at `/app/data`. The separate
-`uptime-traffic` service requires Kuma authentication for the DNS view and
-browser simulation under `/traffic/`. See the
+is managed manually in `monitor`; Kuma workloads, the shared Ingress, and PVC
+remain owned by `manifests/uptimekuma/`. Its single `2Gi` `local-path` PVC
+stores `/app/data`. The private
+[RillMesh repository](https://github.com/AaronYang0628/rillmesh) owns Token
+Traffic, its ConfigMap generator, and `traffic.yaml`; its local checkout is
+`~/Ops/rillmesh`. From the docs repository root, use
+`$HOME/Ops/rillmesh/README.md`, `$HOME/Ops/rillmesh/docs/cli.md`,
+`$HOME/Ops/rillmesh/scripts/token-traffic/README.md`, and
+`$HOME/Ops/rillmesh/services/token-fleet/README.md`. Its read-only
+`"$HOME/Ops/rillmesh/rillmesh" status --json` returns `0` for complete checks
+or `3` for partial checks; neither result proves service health. Keep Traffic
+operations separate from Kuma upgrades, and do not stop the host collector.
+See the
 [offline backup and restore procedure]({{% relref "/Buckup/uptimekuma" %}})
 before changing the Kuma version.
 
