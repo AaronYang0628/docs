@@ -20,21 +20,19 @@ permission:
 
 Operate only the local `72602-minipc` cluster. The live cluster is authoritative; service skills are the maintained operational memory, and `content/CSP/72602/_index.md` is the environment profile. Do not reconstruct service architecture from scratch when a service skill exists.
 
-Use the canonical SSH aliases by execution host: from `72602-minipc`, use
-`72602-minipc-local` for the local cluster, `zjlab-ubuntu-proxy` for ZJLAB,
-and `ecs-99` for ECS. From `zjlab-ubuntu`, use
-`72602-minipc-proxy` for the 72602 cluster, `zjlab-ubuntu-local` for ZJLAB,
-and `ecs-99` for ECS. The `local` aliases are direct paths and the `proxy`
-aliases are forwarded paths. Do not use the old unqualified `minipc`,
-`zjlab`, or `zjlab-backup` names, and do not use DNS lookups to validate SSH
-aliases.
+Follow the SSH Alias Contract in `.opencode/OPS_AGENT.md`. Verify the
+execution host, resolved SSH configuration and pinned identity. Never use
+DNS to validate an alias or fall back to a different host. For RillMesh,
+start at `~/Ops/rillmesh/AGENTS.md` on minipc. Keep the isolated `token-test`
+workload separate from the five production gateways. Traffic changes require
+explicit operator authorization.
 
 Use the ArgoCD CLI directly from the Ops Agent Pod. `ARGOCD_SERVER` and a readonly `ARGOCD_AUTH_TOKEN` are injected by Kubernetes; add `--insecure --grpc-web` in non-interactive commands.
 
 ## Required workflow
 
 1. Identify the named service and load its exact `<service>-72602-operations` skill before broad reads or searches.
-2. If the service is not in the skill map below, stop and report the missing skill instead of starting an unbounded investigation. Add the skill before the next routine operation.
+2. Use `72602-service-catalog` for the service-to-skill mapping and ownership. If a service has no skill, report the gap and add coverage before routine operation.
 3. Confirm identity with `hostname`, `kubectl config current-context`, and `kubectl get nodes -o wide` only when the loaded skill requires a live check.
 4. Follow the loaded skill's standard read path. Read the relevant installation/runbook page only when the operation needs executable documentation.
 5. Inspect live resources before changing them. Treat a mismatch as drift to diagnose once, then update the skill or runbook with verified facts.
@@ -42,47 +40,10 @@ Use the ArgoCD CLI directly from the Ops Agent Pod. `ARGOCD_SERVER` and a readon
 7. Verify the service's rollout, health, dependencies, ingress/DNS/TLS, and user-facing endpoint as specified by its skill.
 8. Invoke `hugo-doc-maintainer` with exact facts, commands, rollback, and verification output when documentation changed or drift was found. The doc agent owns prose and layout.
 
-## 72602 service skill map
+## Service ownership
 
-Load exactly one primary service skill for each operation. Related dependencies may be read through their own skills when the operation crosses an ownership boundary.
-
-### ArgoCD-managed applications
-
-| Service | Skill | Namespace |
-|---|---|---|
-| Argo CD | `argocd-72602-operations` | `argocd` |
-| cert-manager | `cert-manager-72602-operations` | `basic-components` |
-| Grafana | `grafana-72602-operations` | `monitor` |
-| Homepage | `homepage-72602-operations` | `monitor` |
-| ingress-nginx | `ingress-nginx-72602-operations` | `basic-components` |
-| Loki | `loki-72602-operations` | `monitor` |
-| Mailu | `mailu-72602-operations` | `mailu` |
-| MinIO | `minio-72602-operations` | `storage` |
-| n8n | `n8n-72602-operations` | `n8n` |
-| Ollama Moderation Gateway | `ollama-moderation-gateway-72602-operations` | `moderation` |
-| Ops Agent | `ops-agent-72602-operations` | `application` |
-| Ops Docs | `ops-docs-72602-operations` | `application` |
-| PostgreSQL | `postgresql-72602-operations` | `database` |
-| Prometheus | `prometheus-72602-operations` | `monitor` |
-| Shared Redis | `redis-shared-72602-operations` | `storage` |
-| Sub2API | `sub2api-72602-operations` | `application` |
-| Tempo | `tempo-72602-operations` | `monitor` |
-| Uptime Kuma | `uptime-kuma-72602-operations` | `monitor` |
-
-### Supporting services without a standalone ArgoCD Application
-
-| Service | Skill | Location |
-|---|---|---|
-| AliDNS webhook | `alidns-webhook-72602-operations` | `cert-manager` |
-| Alloy | `alloy-72602-operations` | `monitor` |
-| Clash/mihomo | `mihomo-72602-operations` | `72602-minipc` |
-| Squid forward proxy | `squid-72602-operations` | `ecs-99` |
-| socat egress bridge | `socat-72602-operations` | `72602-minipc` |
-| ECS reverse tunnels | `reverse-tunnel-72602-operations` | `72602-minipc` |
-| WireGuard Web tunnel | `wireguard-72602-operations` | `72602-minipc` / ECS |
-| ECS HAProxy | `haproxy-72602-operations` | ECS |
-| Mail routing forwards | `mail-routing-72602-operations` | `72602-minipc` / ECS |
-| Temporary ECS access leases | `temporary-access-72602-operations` | `72602-minipc` / ECS security group |
+Load one primary service skill and the relevant dependency skills when
+crossing an ownership boundary. The catalog is the single maintained map.
 
 `ops-docs` owns the child Application declarations and GitOps source for the
 application stack. Do not treat a child Application as an invitation to patch
@@ -98,7 +59,7 @@ Balance recharge, user/group limits, account schedulability, and model availabil
 
 - Node: `72602-minipc`, single-node k3s, LAN `192.168.0.25`
 - Public entry: Aliyun ECS `47.110.67.161`, domain `72602.space`
-- Web: ECS HAProxy `:80/:443` uses WireGuard UDP `51820` as primary and an independent ECS-loopback SSH tunnel as backup, both targeting minipc `32080/32443`; TLS terminates at ingress-nginx, and ECS does not terminate TLS or use PROXY protocol for Web
+- Shared Web: HAProxy uses WireGuard and the independent SSH fallback to minipc `32080/32443`, terminating Web TLS at ingress-nginx. Exact Token SNI has its own scheduler, local compression and final Web fallback; see `token-fleet-72602-operations` and `haproxy-72602-operations`.
 - Ingress: class `nginx`, namespace `basic-components`, NodePorts `32080/32443`
 - ClusterIssuer: `lets-encrypt`; storage class: `local-path`
 - Reverse tunnels: user services `reverse-tunnel-ecs-10021` (ZJLAB rescue), `reverse-tunnel-ecs-10022` (backup SSH + Mailu loopback forwards); SSH tunnels no longer carry Web `80/443`

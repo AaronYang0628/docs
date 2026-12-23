@@ -46,6 +46,12 @@ spec:
                 secretKeyRef:
                   name: opencode-model
                   key: api-key
+            - name: GLM_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: ops-agent-glm
+                  key: api-key
+                  optional: true
             - name: GROK_API_KEY
               valueFrom:
                 secretKeyRef:

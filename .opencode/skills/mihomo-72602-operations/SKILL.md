@@ -36,15 +36,12 @@ are host services.
   returned a stale HTML/base64 profile and must not be substituted silently.
   Refresh it with `bash -ic 'clashsub update 1'`, then verify the generated
   proxy count and node IDs before declaring the update successful.
-- The current generated profile has GHelper groups (`Ghelper` and
-  `🌐 全球智能`) and `profile.store-selected: true`. Last verified on
-  2026-10-04: `Ghelper` directly selected `🇸🇬 新加坡07`; the same selection
-  remained after `_merge_config_restart`, and Sub2API Pod probes returned
-  `SG`. Re-read the controller selection for every incident; node names and
-  saved selections can change. `🌐 全球智能` is an automatic URL-test group
-  that can select another country. Keep `🇸🇬 新加坡07`, the ordinary
-  `🇸🇬 新加坡`, and `🇸🇬 新加坡[CM]` distinct when testing; the CM node previously
-  reset connections from `72602-minipc`.
+- The GHelper profile uses `profile.store-selected: true`. Read the current
+  `Ghelper` selection and any nested automatic group (`AI专用` or `🌐 全球智能`)
+  before troubleshooting. Compare repeated delay, failure and egress-country
+  checks from the affected client. Similar names can refer to different
+  transports (TUIC, Hysteria2 or HTTP); a previously fast node or country
+  label is not a routing recommendation. Verify selection after a restart.
 - Sub2API's proxy UI tests the stored proxy record using
   `http://ip-api.com/json/?lang=zh-CN` and
   `http://api64.ipify.org?format=json`. Test these exact URLs through

@@ -15,6 +15,11 @@ controlled cluster rollout requirement.
 - Namespace: `application`.
 - Startup-loaded files include `opencode.json`, `.opencode/agents/`, `.opencode/skills/`, plugins, and MCP configuration.
 - The managed workload, not a user's local process, must be restarted after startup configuration changes.
+- GLM uses `{env:GLM_API_KEY}` from the optional `application/ops-agent-glm`
+  Secret, key `api-key`. `manifests/ops-agent/create-secrets.sh` bootstraps it
+  only if the variable is supplied and the Secret is absent. After a restore
+  check that the variable is populated without printing its value. Never put
+  provider credentials in the workspace, a CLI argument, or a Git diff.
 
 ## Routine path
 

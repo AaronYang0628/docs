@@ -30,6 +30,12 @@ if [[ ! -r "$SSH_KEY" ]]; then
   exit 1
 fi
 
+# GLM is optional. Bootstrap once; a general refresh must not rotate its key.
+if [[ -n "${GLM_API_KEY:-}" ]] && [[ -z "$(kubectl -n "$NAMESPACE" get secret ops-agent-glm --ignore-not-found -o name)" ]]; then
+  printf '%s' "$GLM_API_KEY" | kubectl -n "$NAMESPACE" create secret generic ops-agent-glm \
+    --from-file=api-key=/dev/stdin
+fi
+
 if ! kubectl -n "$NAMESPACE" get secret opencode-basic-auth >/dev/null 2>&1; then
   password="$(openssl rand -hex 16)"
   password_hash="$(openssl passwd -apr1 "$password")"

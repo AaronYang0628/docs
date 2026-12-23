@@ -5,4 +5,6 @@ themes/hugo-theme-relearn
 .env
 .moderation.env
 .direnv/
+/magpie.key
+/.vscode/settings.json
 backups/zjlab-relay-20260828T/SHA256SUMS

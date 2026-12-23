@@ -15,14 +15,32 @@ only verified drift and write the corrected fact back to the owning skill.
 
 ## SSH Alias Contract
 
-Use only the five canonical SSH aliases below. They are SSH config aliases, not
-DNS names; use `ssh -G <alias>` to validate configuration and an SSH
-connection to test reachability. Never run `getent hosts` against an alias.
+Use only the canonical SSH aliases listed for the execution host below. They
+are SSH config aliases, not DNS names; use `ssh -G <alias>` to validate
+configuration and an SSH connection to test reachability. Never run
+`getent hosts` against an alias.
 
-| Execution host | ZJLAB target | 72602 target | ECS target |
-|---|---|---|---|
-| `zjlab-ubuntu` | `zjlab-ubuntu-local` | `72602-minipc-proxy` | `ecs-99` |
-| `72602-minipc` | `zjlab-ubuntu-proxy` | `72602-minipc-local` | `ecs-99` |
+| Execution host | ZJLAB target | 72602 target | Production ECS | Additional allowed ECS aliases |
+|---|---|---|---|---|
+| `zjlab-ubuntu` | `zjlab-ubuntu-local` | `72602-minipc-proxy` | `ecs-99` | — |
+| `72602-minipc` | `zjlab-ubuntu-proxy` | `72602-minipc-local` | `ecs-99` | `ecs-lc-99`, `ecs-wrq-99`, `ecs-yh-99`, `ecs-rxt-99` |
+
+The five RillMesh production entries are `47` (`ecs-99`), `115` (`ecs-lc-99`),
+`120` (`ecs-wrq-99`), `e04` (`ecs-yh-99`) and `e05` (`ecs-rxt-99`).
+On `72602-minipc` use `token-fleet-72602-operations` and the pinned RillMesh
+helpers. Verify `hostname`, `ssh -G`, the exact root destination, port and
+host key before each connection. Stop on any mismatch; never substitute `ecs-99`.
+Keep service identities, tunnels, metrics, certificates and keys independent.
+The `115` and `120` host contracts remain `115.29.224.174:22` and
+`120.55.74.105:22` respectively. Use the secondary and WRQ skills for their
+host-specific checks. Only `token-test-72602-operations` covers the isolated
+experiment on `115`. Never connect its workload, credentials or network
+namespace to production data.
+
+Read current state from `~/Ops/rillmesh/rillmesh status --json` on minipc;
+do not infer traffic from historical allocations. DNS, automatic DNS mode and
+request weights are independent. Alias access and previous approvals do not
+authorize new traffic or DNS changes. Require explicit scope and tested rollback.
 
 The `local` aliases are direct connections from the matching host or private
 network. The `proxy` aliases use the approved forwarding path, which may be a

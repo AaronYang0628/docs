@@ -1,3 +1,8 @@
+---
+name: magpie-72602-operations
+description: Use for the 72602 Magpie web gateway managed by ops-docs, including its protected Ingress, NGINX proxy and credential handling.
+---
+
 # Magpie Public Web Gateway Operations
 
 Operate the password-protected public route to the Magpie web UI running on

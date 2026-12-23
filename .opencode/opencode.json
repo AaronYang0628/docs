@@ -8,7 +8,8 @@
     "openai",
     "glm",
     "deepseek",
-    "magpie"
+    "magpie",
+    "opencode-go"
   ],
   "provider": {
     "openai": {
@@ -22,7 +23,8 @@
         "apiKey": "{env:OPENAI_API_KEY}",
         "headerTimeout": 60000,
         "timeout": 600000,
-        "chunkTimeout": 120000
+        "chunkTimeout": 120000,
+        "transport": "http"
       },
       "name": "Codex via 72602 API Cafe",
       "models": {

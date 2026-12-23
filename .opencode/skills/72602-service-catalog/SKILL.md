@@ -13,7 +13,6 @@ operations without loading the matching service skill first.
 
 | Service | Skill | Namespace |
 |---|---|---|
-| magpie public web gateway | `magpie-72602-operations` | `magpie` |
 | argocd | `argocd-72602-operations` | `argocd` |
 | cert-manager | `cert-manager-72602-operations` | `basic-components` |
 | charge-spot-quest | `charge-spot-quest-72602-operations` | `charge-spot` |
@@ -22,11 +21,8 @@ operations without loading the matching service skill first.
 | mailu | `mailu-72602-operations` | `mailu` |
 | minio | `minio-72602-operations` | `storage` |
 | n8n | `n8n-72602-operations` | `n8n` |
-| ollama-moderation-gateway | `ollama-moderation-gateway-72602-operations` | `moderation` |
 | ops-agent | `ops-agent-72602-operations` | `application` |
 | ops-docs | `ops-docs-72602-operations` | `application` |
-| payee-bench | `payee-bench-72602-operations` | `payee-bench` |
-| roaminal | `roaminal-72602-operations` | `roaminal` |
 | postgresql | `postgresql-72602-operations` | `database` |
 | redis-shared | `redis-shared-72602-operations` | `storage` |
 | searxng | `searxng-72602-operations` | `searxng` |
@@ -36,7 +32,12 @@ operations without loading the matching service skill first.
 
 | Service | Skill | Location |
 |---|---|---|
-| alidns-webhook | `alidns-webhook-72602-operations` | cert-manager namespace |
+| Magpie public web gateway (ops-docs) | `magpie-72602-operations` | `magpie` |
+| payee-bench (ops-docs) | `payee-bench-72602-operations` | `payee-bench` |
+| Uptime Kuma and RillMesh panel (manual manifests) | `uptime-kuma-72602-operations` | `monitor` |
+| Aliyun resources and DNS | `aliyun-72602-operations` | 72602-minipc |
+| alidns-webhook | `alidns-webhook-72602-operations` | `cert-manager` |
+| MaaS relay | `maas-relay-72602-operations` | ecs-99 |
 | mihomo / Clash | `mihomo-72602-operations` | 72602-minipc |
 | ECS Clash / Mihomo | `ecs-clash-operations` | ecs-99 |
 | NewAPI private relay (`np-relay.service`) | `np-relay-72602-operations` | ecs-99 |
@@ -45,10 +46,19 @@ operations without loading the matching service skill first.
 | ECS reverse tunnels | `reverse-tunnel-72602-operations` | 72602-minipc |
 | ZJLAB ECS loopback tunnels | `zjlab-loopback-tunnel-72602-operations` | ecs-99 and ZJLAB |
 | WireGuard Web tunnel | `wireguard-72602-operations` | 72602-minipc and ECS |
-| Token scheduler and expansion gateways | `token-fleet-72602-operations` | 72602-minipc and expansion ECS |
+| Isolated token compression test | `token-test-72602-operations` | ecs-lc-99 and 72602-minipc |
+| RillMesh 115 shared ingress | `token-secondary-72602-operations` | ecs-lc-99 and 72602-minipc |
+| RillMesh 120 dedicated ingress | `token-wrq-72602-operations` | ecs-wrq-99 and 72602-minipc |
+| RillMesh production gateways and scheduling | `token-fleet-72602-operations` | 72602-minipc and five ECS nodes |
 | ECS HAProxy | `haproxy-72602-operations` | ECS |
 | Mail routing forwards | `mail-routing-72602-operations` | 72602-minipc and ECS |
 | Temporary ECS access leases | `temporary-access-72602-operations` | 72602-minipc and ECS security group |
+
+## Historical coverage
+
+`ollama-moderation-gateway-72602-operations` and `roaminal-72602-operations`
+are retained for reference. Neither was present in the 2026-12-23 Application
+and Deployment inventories. Verify ownership and live state before reuse.
 
 ## Operating rule
 
