@@ -1,6 +1,6 @@
 ---
 name: uptime-kuma-72602-operations
-description: Use for Uptime Kuma or the separate uptime-traffic Token dashboard and Node.js API under /traffic/ in 72602, including deployment, login, monitors, notifications and persistence.
+description: Use for Uptime Kuma and the standalone rillmesh.72602.space dashboard, its uptime-traffic Node.js API, Kuma login handoff, monitors, notifications and persistence.
 ---
 
 # Uptime Kuma 72602 Operations
@@ -31,8 +31,12 @@ of routine monitor or dashboard changes.
 Read `content/Installation/Monitor/UptimeKuma/_index.md` in docs for Kuma and
 the shared Ingress. For Traffic, first switch to `~/Ops/rillmesh` on
 `72602-minipc` and read `AGENTS.md` and `scripts/token-traffic/README.md`.
-`/traffic/` routes to `monitor/uptime-traffic:8080` on `72602-minipc`, not
-the Kuma server. The separate Pod runs `node /opt/traffic/observer.cjs`
+The independent `monitor/rillmesh` Ingress at `https://rillmesh.72602.space/`
+routes to `monitor/uptime-traffic:8080`. Its source is RillMesh's
+`manifests/uptimekuma/rillmesh-ingress.yaml`. Keep the existing Kuma `/traffic/`
+route and navigation script for the single-use login handoff. Check anonymous
+`/dispatch.json` and `/release.json` on the new host return 401. The separate
+Pod runs `node /opt/traffic/observer.cjs`
 from the generated `uptime-traffic` ConfigMap, delegates login to Kuma and
 reads host snapshots. For the host collectors, control sockets or gateway
 path use `token-fleet-72602-operations` and the private fleet runbook.

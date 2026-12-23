@@ -6,7 +6,7 @@ Vists Ay's DEV docs -> https://aaronyang0628.github.io/docs/
 
 业务网关、隔离实验和管理面统一维护在私有仓库 [RillMesh](https://github.com/AaronYang0628/rillmesh)。在 `72602-minipc` 用 `~/Ops/rillmesh/rillmesh status --json` 读取集群快照。发布此手册不会更新网关。
 
-[CLI 说明](https://github.com/AaronYang0628/rillmesh/blob/main/docs/cli.md) · [线上面板](https://uptime.72602.space/traffic/) · [Kuma 集成](content/Installation/Monitor/UptimeKuma/_index.md)
+[CLI 说明](https://github.com/AaronYang0628/rillmesh/blob/main/docs/cli.md) · [线上面板](https://rillmesh.72602.space/) · [Kuma 集成](content/Installation/Monitor/UptimeKuma/_index.md)
 
 ### Available Assets
 - helm chart

@@ -76,6 +76,7 @@ Active service records use `72602.space` and point to `47.110.67.161`:
 | `webhook.n8n.72602.space` | A | `47.110.67.161` | N8N webhook receiver |
 | `ops.agent.72602.space` | A | `47.110.67.161` | OpenCode operations agent |
 | `uptime.72602.space` | A | `47.110.67.161` | Uptime Kuma |
+| `rillmesh.72602.space` | A | `47.110.67.161` | RillMesh Traffic panel (independent Ingress) |
 | `clash.72602.space` | A | `47.110.67.161` | Clash/mihomo panel |
 | `api.minio.72602.space` | A | `47.110.67.161` | MinIO S3 API |
 | `console.minio.72602.space` | A | `47.110.67.161` | MinIO Console |
@@ -257,6 +258,14 @@ operations separate from Kuma upgrades, and do not stop the host collector.
 See the
 [offline backup and restore procedure]({{% relref "/Buckup/uptimekuma" %}})
 before changing the Kuma version.
+
+The RillMesh panel is available at `https://rillmesh.72602.space/` through its
+own Ingress. Its manifest, `manifests/uptimekuma/rillmesh-ingress.yaml`, and
+service are maintained in the private RillMesh repository; follow that
+project's integration instructions. Unauthenticated access to the root,
+`/dispatch.json`, and `/release.json` requires login. The existing Kuma
+same-origin `/traffic/` entry hands off to the panel after login and remains
+available with Kuma `nav.js`.
 
 ### Ops Docs Publishing
 

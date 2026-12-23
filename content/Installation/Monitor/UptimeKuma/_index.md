@@ -25,6 +25,14 @@ RillMesh 仓库负责生成 Traffic ConfigMap 及 `traffic.yaml`。Kuma 的 `nav
 ConfigMap 挂载，因此更新导航脚本后需按 RillMesh 文档刷新 Kuma；普通面板更新
 只重启 Traffic。不要停止主机采集器，生产调度依赖其数据。
 
+RillMesh 面板现通过独立 Ingress 提供
+[https://rillmesh.72602.space/](https://rillmesh.72602.space/)。根路径及
+`/dispatch.json`、`/release.json` 需要认证；未登录时从旧 Kuma 的同源
+`/traffic/` 入口进入登录，完成一次交接后返回独立域名。旧 `/traffic/`
+入口与 Kuma `nav.js` 保留。独立 Ingress 清单
+`manifests/uptimekuma/rillmesh-ingress.yaml` 和面板服务由私有
+[RillMesh 仓库](https://github.com/AaronYang0628/rillmesh)维护。
+
 ### 🚀Installation
 
 {{< tabs groupid="environment" title="Environment" >}}
