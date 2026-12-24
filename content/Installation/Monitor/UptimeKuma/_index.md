@@ -17,8 +17,10 @@ Kuma 工作负载、共享 Ingress 和 PVC 仍由 docs 仓库 `manifests/uptimek
 RillMesh 负责 Token Traffic 相关逻辑及其集成资源。
 
 RillMesh 面板通过独立入口
-[https://rillmesh.72602.space/](https://rillmesh.72602.space/) 提供。Kuma 中保留
-`/traffic/` 作为登录交接入口；未登录访问独立面板时会跳转至 Kuma 完成登录，再返回独立域名。
+[https://rillmesh.72602.space/](https://rillmesh.72602.space/) 提供，并使用自己的登录。
+根路径未认证时显示登录页并返回 HTTP `200`。认证后由同源服务端维护最长 24 小时的内存会话；
+登出或 RillMesh Pod 重启会撤销会话。该认证不使用 JWT 或 SSO。Kuma 的 `/traffic/`
+只重定向到 RillMesh，`nav.js` 中的入口也是直达链接。
 
 ### 🚀Installation
 
@@ -46,16 +48,19 @@ kubectl apply -f manifests/uptimekuma/pvc.yaml
 
 `WaitForFirstConsumer` 存储类可能要等 Pod 调度后 PVC 才会绑定。
 
-<p> <b>2.apply</b> Traffic 集成与 Kuma </p>
+<p> <b>2.apply</b> RillMesh 集成与 Kuma </p>
 
-首装前按私有 RillMesh 仓库 `scripts/token-traffic/` 中的面板安装说明准备 Traffic。
-随后确认导航配置已存在，再部署 Kuma：
+私有 [RillMesh 面板说明](https://github.com/AaronYang0628/rillmesh/blob/main/scripts/token-traffic/README.md)
+维护 Secret 的创建、部署与轮换流程。`uptime-traffic` Deployment 必须引用
+`monitor/rillmesh-auth` Secret（包含 `username`、`password`）；Secret 内容必须保存在私有环境中。
+首装先按该手册在 RillMesh 仓库完成面板部署，再回到 docs 仓库核对导航依赖并部署 Kuma：
 
 ```bash
-kubectl -n monitor get configmap uptime-traffic || exit 1
+kubectl -n monitor get configmap uptime-traffic -o name || exit 1
 kubectl apply -f manifests/uptimekuma/service.yaml -f manifests/uptimekuma/ingress.yaml
 kubectl apply -f manifests/uptimekuma/deploy.yaml
 kubectl -n monitor rollout status deployment/uptime-kuma --timeout=300s
+kubectl -n monitor rollout status deployment/uptime-traffic --timeout=300s
 kubectl -n monitor get pvc uptime-kuma-pvc
 ```
 
@@ -92,12 +97,14 @@ curl -sS -o /dev/null -w '%{http_code}\n' https://uptime.72602.space/
 ```
 
 共享 Ingress 使用 `nginx` 和 `lets-encrypt`；`/` 路由到 `uptime-kuma:3001`，`/traffic`
-保留为指向 `uptime-traffic:8080` 的登录交接入口。`nav.js` 通过 `subPath` 挂载，只有它变更时才需要额外重启 Kuma。
+路由到 `uptime-traffic:8080`，由面板将旧书签重定向至独立域名。`nav.js` 通过 `subPath` 挂载，只有它变更时才需要额外重启 Kuma。
 
 ### 单独更新 Token Traffic 面板
 
-面板与其集成由私有 RillMesh 仓库负责，更新时按 `scripts/token-traffic/` 中的说明操作。
-Kuma 的 Service、Ingress、PVC 和主工作负载仍按 `manifests/uptimekuma/` 管理。
+面板、`monitor/rillmesh-auth` Secret 的创建与轮换，以及其部署资源均由私有 RillMesh 仓库负责；
+按 `scripts/token-traffic/README.md` 操作，从 RillMesh 仓库根目录使用
+`kubectl -n monitor apply --server-side -k scripts/token-traffic/` 更新 ConfigMap，避免客户端注解超限。Kuma 的 Service、Ingress、PVC
+和主工作负载仍按 `manifests/uptimekuma/` 管理。
 
 ### ZJLAB Tunnel Push Monitors
 

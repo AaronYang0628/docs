@@ -1,6 +1,6 @@
 ---
 name: uptime-kuma-72602-operations
-description: Use for Uptime Kuma and the standalone rillmesh.72602.space dashboard, its uptime-traffic Node.js API, Kuma login handoff, monitors, notifications and persistence.
+description: Use for Uptime Kuma and the standalone rillmesh.72602.space dashboard, its uptime-traffic Node.js API, independent RillMesh login, monitors, notifications and persistence.
 ---
 
 # Uptime Kuma 72602 Operations
@@ -35,19 +35,23 @@ For visual-only changes use `docs/ui-handoff.md` in RillMesh; no live access is 
 The independent `monitor/rillmesh` Ingress at `https://rillmesh.72602.space/`
 routes to `monitor/uptime-traffic:8080`. Its source is RillMesh's
 `manifests/uptimekuma/rillmesh-ingress.yaml`. Keep the existing Kuma `/traffic/`
-route and navigation script for the single-use login handoff. Check anonymous
-`/dispatch.json` and `/release.json` on the new host return 401. The separate
-Pod runs `node /opt/traffic/observer.cjs`
-from the generated `uptime-traffic` ConfigMap, delegates login to Kuma and
-reads host snapshots. For the host collectors, control sockets or gateway
+route and navigation script as shortcuts only. `/` serves its own login
+form (200); anonymous `/dispatch.json`, `/dns.json` and `/release.json`
+return 401. `monitor/rillmesh-auth` supplies `username` and `password` via
+Secret references to the administrator login. Follow the private panel
+README for creation or approved rotation; never log credentials or cookies.
+Sessions last up to 24 hours in memory; logout or Pod restart revokes them.
+The separate Pod runs `node /opt/traffic/observer.cjs` from the generated
+`uptime-traffic` ConfigMap and reads host snapshots. For the host collectors, control sockets or gateway
 path use `token-fleet-72602-operations` and the private fleet runbook.
 
 For an authorized panel release from the RillMesh root (not docs),
-compare `kubectl -n monitor diff -k scripts/token-traffic/`,
-apply that Kustomization and restart only `deployment/uptime-traffic`.
+compare `kubectl -n monitor diff --server-side -k scripts/token-traffic/`,
+run `kubectl -n monitor apply --server-side -k scripts/token-traffic/`
+(client-side annotations exceed 256 KiB) and restart `deployment/uptime-traffic`.
 `manifests/uptimekuma/traffic.yaml` owns the Deployment and Service. Changing
 `nav.js` also requires restarting Kuma because of its `subPath`. Verify the
-rollout, anonymous page redirect and JSON 401, then authenticated data.
+rollout, local login page and JSON 401, then authenticated data and logout.
 Rollback requires the previous ConfigMap contents and a fresh rollout.
 Do not change DNS or drain workers to test a page release.
 
