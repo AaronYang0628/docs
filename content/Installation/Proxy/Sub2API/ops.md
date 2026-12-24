@@ -596,12 +596,12 @@ unset SUB2API_API_TOKEN MODEL_ID
 ### Sub2API Helper
 
 The current Helper image is
-`ghcr.io/aaronyang0628/sub2api-helper:sha-628eec88e4c6882a2f8c692fd51593757888b4c0`
-(GitOps commit `3c3c674edf71227ec850d3c52919577f8607dfbe`). Its verified OCI
+`ghcr.io/aaronyang0628/sub2api-helper:sha-5e194dccc2f7a53a59d7093c336ba262a13f9306`
+(GitOps commit `591935e3e55e2ff4901aaecbc2b408427ddf29d9`). Its verified OCI
 index digest is
-`sha256:be44f11dd1c647c1e0db11ad71727d34f6cfae5df5a76e19294e3976add50630`; the
+`sha256:24ab8853182f2924debd3bc9e6b6899d97883add95c561ff7bef338145351b25`; the
 Linux amd64 child manifest is
-`sha256:4d102fbc0a7fd07934bd85643e8eb90891debc01d0178f6dc406ea1ad7d65287`.
+`sha256:a3dd2cf7f13c622a996d1349bb8ba427a289ef3872a6d324c92525d371cf0aa7`.
 The Sub2API chart and application are currently `0.1.37` and `0.2.32`.
 
 Check browser injection and public settings with their expected `Accept`
@@ -1594,6 +1594,44 @@ For configuration rollback, revert GitOps commit
 recovery, restore the pre-upgrade archive above and pair it with the prior
 image. Follow the
 [upstream Helper recovery guidance](https://github.com/AaronYang0628/sub2api-helper/blob/628eec88e4c6882a2f8c692fd51593757888b4c0/docs/deployment.md#upgrade-and-rollback).
+
+#### Verified Helper deployment: 2026-12-24
+
+Helper source commit
+[`5e194dccc2f7a53a59d7093c336ba262a13f9306`](https://github.com/AaronYang0628/sub2api-helper/commit/5e194dccc2f7a53a59d7093c336ba262a13f9306),
+released at `2026-12-24T03:37:20Z`, adds a daily model-latency panel and shares
+public group usage with members. Test and build run `51501992176` and aligned
+release publish run `51503472959` succeeded. GitOps commit
+`591935e3e55e2ff4901aaecbc2b408427ddf29d9` changed only the Helper image from
+`sha-628eec88e4c6882a2f8c692fd51593757888b4c0` to
+`sha-5e194dccc2f7a53a59d7093c336ba262a13f9306`. The OCI index digest is
+`sha256:24ab8853182f2924debd3bc9e6b6899d97883add95c561ff7bef338145351b25`,
+with Linux amd64 manifest
+`sha256:a3dd2cf7f13c622a996d1349bb8ba427a289ef3872a6d324c92525d371cf0aa7`.
+No database schema changes were added.
+
+The protected pre-upgrade archive
+`/home/aaron/Ops/backups/sub2api-helper/preupgrade-20261224T035743Z.tar`
+was mode `600`, 11,837,440 bytes, SHA-256
+`3d54350f4f9082fc6abff91a18cc4ddb169d7958e79449fa3223577878100d76`. It
+contains the Helper database, matching key, and price catalog cache. SQLite
+integrity passed; running gallery and benchmark counts were zero.
+
+At `2026-12-24 04:02:55Z`, `ops-docs` and `sub2api` were `Synced/Healthy`;
+Sub2API remained on chart `0.1.37`. Helper Pod `sub2api-helper-cccb45764-5zwzs`
+was Ready 1/1 with zero restarts and the expected OCI index digest. Its existing
+PVC remained Bound with UID `6dd012fb-4986-4a4b-9b49-daf25dfbc2bc`; endpoint
+`10.42.0.235:8080` was ready. Internal and public health returned HTTP 200;
+Helper health reported `0.2.30`. Public settings reported Sub2API `0.2.32`
+without a Helper marker; HTML root had two Helper markers. `model-latency.js`,
+`model-latency.css`, `group-costs.js`, and `app.js` matched source SHA-256
+hashes. Redis remained 1/1 ready.
+
+For configuration rollback, revert GitOps commit
+`591935e3e55e2ff4901aaecbc2b408427ddf29d9` to the prior Helper image. For data
+recovery, preserve current Helper data and pair the previous image with a
+restored copy of the pre-upgrade archive; see the
+[upstream Helper recovery guidance](https://github.com/AaronYang0628/sub2api-helper/blob/5e194dccc2f7a53a59d7093c336ba262a13f9306/docs/deployment.md#upgrade-and-rollback).
 
 Git commit `f938da3` adds the separate Git-owned
 `manifests/sub2api-helper-ingress.yaml`, included by
