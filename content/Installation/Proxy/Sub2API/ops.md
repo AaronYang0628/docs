@@ -22,12 +22,52 @@ kubectl -n application get pods,svc,ingress,pvc
 kubectl -n application get certificate,certificaterequest,order,challenge
 ```
 
-The expected values are OCI chart `0.1.37`, application `0.2.32`, image
-`ghcr.io/wei-shaw/sub2api@sha256:abc40071117fc63695d76b5224d9ba01f118b2437be66223096187606cc9af33`
+The expected values are OCI chart `0.1.38`, application `0.2.33`, image
+`ghcr.io/wei-shaw/sub2api@sha256:6df01dfa185746d03080e301502e8ee25839fc4d06a2c01c115e052a4c3f1d7d`
 (Linux amd64),
 namespace `application`, and host
 `token.72602.space`. The application PVC is `10Gi`; the Redis PVC is `8Gi`
 with AOF enabled. Both use `local-path` and `RWO`.
+
+### Verified upgrade: 2026-12-27 (chart 0.1.38 / application 0.2.33)
+
+Upstream stable `v0.2.33` was released on 2026-12-27
+([official release](https://github.com/Wei-Shaw/sub2api/releases/tag/v0.2.33)).
+Release notes cover the consolidated safety-refusal lockout and refusal
+classification, Gemini native search per-query pricing, reset-link domain
+allowlisting, Claude signed thinking block passthrough, and fixes for streaming
+failover, protocol conversion, and billing.
+
+Chart mirror PR #29 merged as `3583d7a6c94af2b65a8f04f6e97c535cac52560c`.
+Chart `0.1.38` / app `0.2.33` has OCI digest
+`sha256:f0e395213063cd6230ce765a7a720fdba12f10776089f7376d4d7c0e92239f11`,
+and package SHA-256
+`f2367ff6535cd7a03ce9530f156208eee8a3bdd92c4530123626d86f3685ba24`. Publish
+and Pages workflows succeeded; the public index and anonymous OCI pull agree.
+The Linux amd64 application image is
+`ghcr.io/wei-shaw/sub2api@sha256:6df01dfa185746d03080e301502e8ee25839fc4d06a2c01c115e052a4c3f1d7d`.
+
+GitOps commit `1f2f1154e9625d27fb46979bdc347f48d5083225` changed only
+`manifests/sub2api-argocd.yaml`, updating `targetRevision` from `0.1.37` to
+`0.1.38`. Parent `ops-docs` and child `sub2api` were `Synced/Healthy`; the child
+observed chart `0.1.38`. Deployment was 1/1. Pod
+`sub2api-5c9ccbbbd-tcnl8` was Ready with 0 restarts, and its runtime image ID
+matched the target digest. Internal endpoint `10.42.0.245:8080` and public
+`/health` returned HTTP 200. Dedicated Redis was 1/1 Ready with two historical
+restarts. The Helper was 1/1 Ready with 0 restarts, its PVC was Bound, and
+public `/_helper/healthz` returned HTTP 200. HTML root with `Accept: text/html`
+had two `data-sub2api-helper-native` markers; JSON settings had none. Ingress
+routes `/` to `sub2api-web`; API and model routes go to `sub2api`.
+
+The source diff from `v0.2.32` adds exactly
+`backend/migrations/254_allow_8k_image_usage.sql`. It changes
+`usage_logs_image_billing_size_check` to allow image size `8K` while retaining
+video exceptions, with the constraint added `NOT VALID`. Production execution
+of this migration was not confirmed.
+
+Deployment rollback is a new Git revert to chart `0.1.37`. Database recovery
+requires restoring into an isolated database followed by a deliberate
+configuration switch.
 
 ### Verified upgrade: 2026-12-22 (chart 0.1.37 / application 0.2.32)
 
@@ -602,7 +642,7 @@ index digest is
 `sha256:739d35d2d5d464b7a137e386644e87f4274fbd62843b7afd7724d4e5f6e4a613`; the
 Linux amd64 child manifest is
 `sha256:badd4ecf292385ec57b1c5cd0af10e1c3404fcf69b8f5d182ec6a1bb8ed350b6`.
-The Sub2API chart and application are currently `0.1.37` and `0.2.32`.
+The Sub2API chart and application are currently `0.1.38` and `0.2.33`.
 
 Check browser injection and public settings with their expected `Accept`
 headers. The HTML root has exactly two literal

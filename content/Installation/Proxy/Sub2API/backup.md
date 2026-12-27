@@ -7,8 +7,8 @@ description = "Sub2API pre-upgrade backup and recovery runbook"
 
 - Database: PostgreSQL (`database/postgresql-0`), DB/user `sub2api`
 - Git source: `manifests/sub2api-argocd.yaml`, owned by `argocd/ops-docs`
-- Current release: OCI chart `0.1.37`, application `0.2.32`
-- Application image: `ghcr.io/wei-shaw/sub2api@sha256:abc40071117fc63695d76b5224d9ba01f118b2437be66223096187606cc9af33`
+- Current release: OCI chart `0.1.38`, application `0.2.33`
+- Application image: `ghcr.io/wei-shaw/sub2api@sha256:6df01dfa185746d03080e301502e8ee25839fc4d06a2c01c115e052a4c3f1d7d`
 - Runtime data: `application/sub2api-data`, `10Gi`, `local-path`, `RWO`
 - Redis data: `8Gi`, `local-path`, `RWO`; AOF is enabled
 - Runtime Secrets: `application/sub2api-auth`,
@@ -969,3 +969,39 @@ kubectl -n application logs deployment/sub2api --since=30m
 kubectl -n basic-components logs deployment/ingress-nginx-controller --since=30m
 kubectl -n storage get ingress minio-api
 ```
+
+### Verified upgrade: 2026-12-27 (chart 0.1.38 / application 0.2.33)
+
+- Backup directory: `/home/aaron/Ops/backups/sub2api/upgrade-20261227T145055Z`
+  (directory mode `700`; artifacts and checksums mode `600`). Scope was only
+  the PostgreSQL `sub2api` database and mounted `/app/data` archive.
+  `sub2api.dump` was 163,298,342 bytes (SHA-256
+  `bfe53bcbfb56c4b8fca61c59ff37c8025d6fe553ff049fec0d045efffabf02a4`);
+  Pod-local `pg_restore --list` returned 1,260 entries. `sub2api-data.tgz` was
+  137,826 bytes (SHA-256
+  `a92ca93da252cc583b5db565ff7c943c80654537a428e38d7f0749cba96f0e67`); the
+  archive listing returned 10 entries. `sha256sum -c SHA256SUMS` passed.
+- The initial `kubectl exec -i` transfer reported an I/O timeout. It was not
+  retried; dump validation used the PostgreSQL Pod-local path.
+- Chart mirror PR #29 merged as `3583d7a6c94af2b65a8f04f6e97c535cac52560c`.
+  Chart `0.1.38` / app `0.2.33` package SHA-256 was
+  `f2367ff6535cd7a03ce9530f156208eee8a3bdd92c4530123626d86f3685ba24`; OCI
+  artifact digest was
+  `sha256:f0e395213063cd6230ce765a7a720fdba12f10776089f7376d4d7c0e92239f11`.
+  Publish and Pages workflows succeeded; the public index and anonymous pull
+  agree. GitOps commit `1f2f1154e9625d27fb46979bdc347f48d5083225` changed only
+  `targetRevision`, from `0.1.37` to `0.1.38`.
+- Parent `ops-docs` and child `sub2api` were `Synced/Healthy`; the child
+  observed chart `0.1.38`. Deployment was 1/1 and Pod
+  `sub2api-5c9ccbbbd-tcnl8` was Ready with 0 restarts and the target runtime
+  image digest. Internal and public `/health` returned HTTP 200. Redis was 1/1
+  Ready with two historical restarts. Helper was 1/1 Ready with 0 restarts,
+  its PVC was Bound, and public `/_helper/healthz` returned HTTP 200. HTML root
+  had two Helper markers; JSON settings had none. Ingress sends `/` to
+  `sub2api-web` and API/model routes to `sub2api`.
+- Migration `backend/migrations/254_allow_8k_image_usage.sql` allows image
+  billing size `8K` in `usage_logs_image_billing_size_check`, keeps video
+  exceptions, and adds the constraint `NOT VALID`. Production execution was
+  not confirmed. Deployment rollback is a new Git revert to chart `0.1.37`;
+  database recovery requires an isolated restore and deliberate configuration
+  switch.
