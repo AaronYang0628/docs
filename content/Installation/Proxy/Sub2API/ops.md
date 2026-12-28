@@ -1894,6 +1894,57 @@ For rollback, preserve current Helper data separately, revert GitOps commit
 `sha-d909db5a3e119d35b798ea1742c1cb9da8818732` image. Do not start the old
 image against migrated data.
 
+#### Verified Helper deployment: 2026-12-28 (source e69981d)
+
+Source commit `e69981d68f78f16c640a0fbd04ee3db185c8d7a2` was published as
+`ghcr.io/aaronyang0628/sub2api-helper:sha-e69981d68f78f16c640a0fbd04ee3db185c8d7a2`.
+Upstream CI Test/build run `52282303869` and aligned release publish run
+`52283883204` succeeded. The OCI index digest is
+`sha256:8c3b56ace45720d7674447ad6cf2c40d09f677ab38465ca07e358f706e914bc8`;
+the Linux amd64 manifest is
+`sha256:d3c3f8ace56845b4b445d951d82e0619e0b07adfe9a05caaaf46e4456cafb490`.
+The previous live image was
+`ghcr.io/aaronyang0628/sub2api-helper:0.2.33`, with index digest
+`sha256:f774e82d98ec9a7606cb4516a2d1803aee9d33139ae5cf1f01c90f4166ec9aaa`
+and amd64 manifest
+`sha256:b58ed79dde05503e2176d1f21efa6351ec5c814c6ba66db4ca72f31cde776f9c`.
+
+The protected pre-upgrade backup
+`/home/aaron/Ops/backups/sub2api-helper/preupgrade-20261228T124035Z` has
+directory mode `700` and file mode `600`. `helper-data.tar` is 11,878,400 bytes
+(SHA-256 `8cf5c3a1c7d552de76835875a00ff755167f4c576d0efb20f442e9de7e3da027`);
+`helper.db.snapshot` is 11,169,792 bytes
+(SHA-256 `07f93e7d913b68e5dbf3df5c7b985080058171abb25e426374946c7dee9c6cfe`);
+the price cache is 705,432 bytes
+(SHA-256 `b1f3c7291e742f2a1235feffd3cc8150e7f9e54255ec8eff776b578543dfbf54`).
+The archive includes the matching key and cache. All artifacts were nonempty,
+archive listing and checksums passed, and SQLite `quick_check` and
+`integrity_check` returned `ok`. No active gallery jobs, unfinished gallery
+runs or rounds, or active benchmarks were present before the snapshot or final
+checks.
+
+GitOps commit `f20b1a56dbcf2b05934e1ffc0261a820babad956` changed only the image
+field in `manifests/sub2api-argocd.yaml`. Parent `ops-docs` was
+`Synced/Healthy` at the full revision (sync finished `12:48:14Z`); child
+`sub2api` was `Synced/Healthy` on chart `0.1.38` (sync finished `12:47:31Z`).
+By `2026-12-28T12:53:27Z`, Helper Deployment generation was `36/36`; Pod
+`sub2api-helper-64659d8776-f4q9v` was Ready 1/1 with zero restarts and runtime
+index digest matching the target. PVC
+`application/sub2api-helper-data` was Bound at 1Gi with UID
+`pvc-6dd012fb-4986-4a4b-9b49-daf25dfbc2bc`; Service endpoint was
+`10.42.0.252:8080`. Internal and public Helper health returned HTTP 200 with
+`{"status":"ok","version":"0.2.33"}`. Public HTML root returned HTTP 200 with
+exactly two `data-sub2api-helper-native` markers; JSON public settings returned
+HTTP 200 with zero markers. Main Sub2API internal and public `/health` returned
+HTTP 200, and its Pod was Ready with zero restarts. No service or data errors
+were observed; downtime and probe gaps were not continuously measured.
+
+For deployment rollback, Git-revert
+`f20b1a56dbcf2b05934e1ffc0261a820babad956` to restore the prior `:0.2.33`
+image. Preserve current data; if data recovery is required, restore the matching
+pre-upgrade snapshot and key from this backup before starting the old image.
+Never start the old image against data migrated by the new image.
+
 ### Admin MCP
 
 The Ops Agent Pod runs a local MCP server `sub2api-admin` against the
