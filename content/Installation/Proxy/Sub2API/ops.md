@@ -636,13 +636,19 @@ unset SUB2API_API_TOKEN MODEL_ID
 ### Sub2API Helper
 
 The current Helper image is
-`ghcr.io/aaronyang0628/sub2api-helper:sha-d909db5a3e119d35b798ea1742c1cb9da8818732`
-(GitOps commit `a56e4725adbb8ebb268be491cdabca493d1d2c05`). Its verified OCI
-index digest is
-`sha256:739d35d2d5d464b7a137e386644e87f4274fbd62843b7afd7724d4e5f6e4a613`; the
-Linux amd64 child manifest is
-`sha256:badd4ecf292385ec57b1c5cd0af10e1c3404fcf69b8f5d182ec6a1bb8ed350b6`.
+`ghcr.io/aaronyang0628/sub2api-helper:0.2.33` (source commit
+`96e8d7bb323e0e7d652c9b6a63cb35687cf1cbb4`, GitOps commit
+`46514b0808504fdb54c7a47eeb5eef288fe8c24c`). Its verified OCI index digest is
+`sha256:f774e82d98ec9a7606cb4516a2d1803aee9d33139ae5cf1f01c90f4166ec9aaa`;
+the Linux amd64 child manifest is
+`sha256:b58ed79dde05503e2176d1f21efa6351ec5c814c6ba66db4ca72f31cde776f9c`.
 The Sub2API chart and application are currently `0.1.38` and `0.2.33`.
+
+The v0.2.33 release notes warn that authorized users can see complete existing
+and new ledger remarks when the cashbook is placed in the user-facing menu, and
+that monthly shared-cost allocations appear in group pricing statistics. The
+production menu placement and existing remarks were not inspected during this
+rollout; review them before exposing the cashbook to users.
 
 Check browser injection and public settings with their expected `Accept`
 headers. The HTML root has exactly two literal
@@ -1837,6 +1843,56 @@ Remove the Helper Ingress first by reverting its Git change and reconciling
 `extraDeploy` in a separate Git revert and reconcile the parent and child. Keep
 `application/sub2api-helper-data`: the PVC is independent and must be preserved
 during rollback. Do not use a standalone Helm release or delete the PVC.
+
+#### Verified Helper deployment: 2026-12-28
+
+Helper v0.2.33 was deployed by GitOps commit
+`46514b0808504fdb54c7a47eeb5eef288fe8c24c`, which changed only the Helper image
+in `manifests/sub2api-argocd.yaml`. The OCI index digest is
+`sha256:f774e82d98ec9a7606cb4516a2d1803aee9d33139ae5cf1f01c90f4166ec9aaa`;
+the Linux amd64 manifest is
+`sha256:b58ed79dde05503e2176d1f21efa6351ec5c814c6ba66db4ca72f31cde776f9c`.
+The pre-upgrade image was
+`ghcr.io/aaronyang0628/sub2api-helper:sha-d909db5a3e119d35b798ea1742c1cb9da8818732`
+with runtime index digest
+`sha256:739d35d2d5d464b7a137e386644e87f4274fbd62843b7afd7724d4e5f6e4a613`.
+
+The protected backup is
+`/home/aaron/Ops/backups/sub2api-helper/preupgrade-20261228T080508Z`
+(directory mode `700`, files mode `600`). `helper-data.tar` is 12,011,520 bytes,
+SHA-256
+`5928952e33db27965132c1bee4728074865b6b66f8007d63d9b9e771951728d`; it
+contains the full `/data` tree, including `helper.db`, WAL/SHM files, the
+matching `helper.db.key`, and price cache. The 11,169,792-byte
+`helper.db.snapshot` is a consistent SQLite online-backup snapshot with SHA-256
+`f9548a05de8ce86109c5447aae706af4491f9aac894a0e2af77aae49df1d4cbf`.
+`PRAGMA integrity_check` on a copy returned `ok`, and all recorded checksums
+passed. Argo self-healed the temporary scale-to-zero attempt, so recovery uses
+the online snapshot with the matching key from the full archive; retain the raw
+archive and its sidecars as well.
+
+ArgoCD reported parent `ops-docs` and child `sub2api` `Synced/Healthy`; the child
+remained on chart `0.1.38`. Helper Pod `sub2api-helper-67f494fdbf-hbs2j` was
+Ready 1/1 with 0 restarts and runtime image ID matching the target index digest.
+The `application/sub2api-helper-data` PVC remained Bound at 1Gi with UID
+`pvc-6dd012fb-4986-4a4b-9b49-daf25dfbc2bc`; the Service endpoint was
+`10.42.0.249:8080`. Internal and public `/_helper/healthz` returned
+`{"status":"ok","version":"0.2.33"}`. Public setup returned HTTP 200; all 31
+referenced JS/CSS assets returned HTTP 200 with cache version
+`e4f2ff50fc9c`. The HTML root returned HTTP 200 with two Helper markers, and
+public JSON settings returned HTTP 200 with none.
+
+Main Sub2API remained on chart `0.1.38` / app `0.2.33`, image digest
+`sha256:6df01dfa185746d03080e301502e8ee25839fc4d06a2c01c115e052a4c3f1d7d`;
+its Deployment was 1/1 with 0 restarts, internal `/health` returned
+`{"status":"ok"}`, and public `/health` returned HTTP 200. Dedicated Redis was
+1/1 Ready with endpoint `10.42.0.16:6379` and two historical restarts.
+
+For rollback, preserve current Helper data separately, revert GitOps commit
+`46514b0808504fdb54c7a47eeb5eef288fe8c24c`, and restore the pre-upgrade
+`helper.db.snapshot` with its matching `helper.db.key` before starting the prior
+`sha-d909db5a3e119d35b798ea1742c1cb9da8818732` image. Do not start the old
+image against migrated data.
 
 ### Admin MCP
 
