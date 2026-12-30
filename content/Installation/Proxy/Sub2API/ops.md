@@ -1945,6 +1945,71 @@ image. Preserve current data; if data recovery is required, restore the matching
 pre-upgrade snapshot and key from this backup before starting the old image.
 Never start the old image against data migrated by the new image.
 
+#### Verified Helper deployment: 2026-12-30 (source 0334fbc)
+
+Helper source commit `0334fbc95d1ef828c028defbaf96c0744f93a1e3`, version
+`0.2.33`, was published as
+`ghcr.io/aaronyang0628/sub2api-helper:sha-0334fbc95d1ef828c028defbaf96c0744f93a1e3`.
+Upstream CI Test/build run `52492713487` and aligned release publish run
+`52494396430` succeeded. The OCI index digest is
+`sha256:950fc0e484f7504f71d896babacfb5f38e9db5388c9b2c1382b29e9e3247cd52`;
+the Linux amd64 manifest is
+`sha256:90d13350d575879caf1236c7431103911a83d32482cf28a0d81568e2290a336f`.
+The prior image
+`ghcr.io/aaronyang0628/sub2api-helper:sha-e69981d68f78f16c640a0fbd04ee3db185c8d7a2`
+had OCI index digest
+`sha256:8c3b56ace45720d7674447ad6cf2c40d09f677ab38465ca07e358f706e914bc8`
+and amd64 manifest
+`sha256:d3c3f8ace56845b4b445d951d82e0619e0b07adfe9a05caaaf46e4456cafb490`.
+The source diff adds the single-page console layout and campaign/business UI
+updates; version remains `0.2.33`. No SQLite store/schema or SQL migration
+files changed.
+
+The protected pre-upgrade backup
+`/home/aaron/Ops/backups/sub2api-helper/preupgrade-20261230T015007Z` has
+directory mode `700` and artifact mode `600`. `helper-data.tar` is 16,168,960
+bytes (SHA-256
+`adde00c34427e9ff0e5bd04866cbfbcde822a0dda61a56a3202f27f6d211cc6a`), and
+`helper.db.snapshot` is 11,169,792 bytes (SHA-256
+`64b356d2ff0a620980a09caccc1f75903a37be916f66b9b0776b0549bf8c94d7`). The
+archive contains `/data`, `helper.db`, WAL/SHM, the matching `helper.db.key`,
+and the 705,337-byte price cache. The standalone key matched the archived key
+byte-for-byte; its value and hash are intentionally not recorded. All artifacts
+were nonempty, archive listing and checksums passed, and SQLite `quick_check`
+and `integrity_check` returned `ok`.
+
+Before rollout, one gallery run, round, and job were active; interruption had
+been explicitly accepted and no manual cancellation occurred. The run ended
+`failed` at `2026-12-30T01:58:21.304162Z`, and the round ended `interrupted` at
+`2026-12-30T01:58:21.305892Z`; no running gallery job ID remained after
+rollout. One campaign was already `running` with all six groups `active`; no
+campaign was transitioning and no scheduled boundary was within 15 minutes.
+It remained running with all six groups active after rollout; its next boundary
+was `2026-12-31T01:46:17.993751Z`.
+
+GitOps commit `3d266a056f83a56fb4d8837fcda777f059c43420` changed only the Helper
+image field in `manifests/sub2api-argocd.yaml`. Parent `ops-docs` was
+`Synced/Healthy` at the full commit; sync finished at `01:59:18Z`. Child
+`sub2api` was `Synced/Healthy` on chart `0.1.38`; sync finished at
+`01:58:21Z`. By `2026-12-30T02:09:20Z`, Helper was 1/1 Ready with 0 restarts,
+the target image and runtime digest matched, and PVC
+`application/sub2api-helper-data` remained Bound with UID
+`6dd012fb-4986-4a4b-9b49-daf25dfbc2bc`, mounted at `/data`. Service endpoint
+was `10.42.0.7:8080`. Internal and public Helper health returned HTTP 200 with
+version `0.2.33`; the HTML root returned HTTP 200 with exactly two Helper
+markers, and public JSON settings returned HTTP 200 with none. Internal and
+public main Sub2API `/health` returned HTTP 200; its Pod remained Ready and
+unchanged with 0 restarts. Existing environment variable names, `Recreate`
+strategy, and routes were preserved. The old Pod stopped at `01:58:21Z`; the
+new Pod was Ready at `01:58:50Z` (about 29 seconds). One readiness refusal at
+`01:58:40Z` was followed by successful health checks.
+
+For deployment rollback, revert GitOps commit
+`3d266a056f83a56fb4d8837fcda777f059c43420` to restore the prior
+`sha-e69981d68f78f16c640a0fbd04ee3db185c8d7a2` image and preserve the PVC. If
+data recovery is needed, restore the matching pre-upgrade snapshot and key
+before starting the prior image.
+
 ### Admin MCP
 
 The Ops Agent Pod runs a local MCP server `sub2api-admin` against the
