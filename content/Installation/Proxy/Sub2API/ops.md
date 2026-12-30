@@ -2010,6 +2010,68 @@ For deployment rollback, revert GitOps commit
 data recovery is needed, restore the matching pre-upgrade snapshot and key
 before starting the prior image.
 
+#### Verified Helper deployment: 2026-12-30 (source 526d1ae)
+
+Helper source commit `526d1ae8b827b80880fbb217276bb76cf0e80ee2`, version
+`0.2.33`, passed CI test/build run `52755725993` and aligned release publish
+run `52757379452`. Image
+`ghcr.io/aaronyang0628/sub2api-helper:sha-526d1ae8b827b80880fbb217276bb76cf0e80ee2`
+has OCI index digest
+`sha256:8a42c83933a7fcb895dc8f3653a76a6b9ac78a6354961d662d7f0f463b82784e`
+and Linux amd64 manifest
+`sha256:37850ed2b4540f408082bbb2954a929bebd3119a49bf19e4ffd72eff96d3b7e6`.
+Since source `0334fbc95d1ef828c028defbaf96c0744f93a1e3`, the diff includes
+parent `c7116f69bf3646d2972b12cc3b54897a248c7480` (campaign dismissal,
+monthly reward claims and economical award, and self-service balance-to-
+subscription) plus the requested test fix. No SQL or SQLite schema migration
+file was added. Before rollout, `subscription_exchange` was unconfigured; one
+`monthly_rewards` automation was disabled, with no current-month snapshot or
+unsettled reward.
+
+The protected backup
+`/home/aaron/Ops/backups/sub2api-helper/preupgrade-20261230T154747Z` had
+directory mode `700` and files mode `600`. `helper-data.tar` was 16,076,800
+bytes (SHA-256
+`7396f76143fafe2b2db3e7ef77a85398f98d4c3eba91587984f140c33641bbba`);
+`helper.db.snapshot` was 11,169,792 bytes (SHA-256
+`4836fdaf9f7c64208c760ac24432d70f2eb4743806dbaeb6d3dc365d94d05f50`). The
+archive includes `/data`, `helper.db`, WAL/SHM, matching key, and cache;
+artifacts were nonempty, listing and checksums passed, and SQLite
+`quick_check` and `integrity_check` returned `ok`.
+
+Preflight found zero gallery jobs, runs, and rounds. One campaign was running,
+with no transition or start/end boundary within 15 minutes. The production
+operations module and menu were visible to ordinary users. The release exposes
+effective cashbook notes, including notes previously marked admin-only; this
+visibility was explicitly accepted. No notes or other remarks were read or
+recorded.
+
+GitOps commit `0658ba72252d28412358644ce0c604711cd1937a` changed only the Helper
+image field. `ops-docs` was `Synced/Healthy` at the full commit, operation
+finished at `15:57:17Z`; child `sub2api` was `Synced/Healthy` on chart `0.1.38`.
+Helper became Ready 1/1 with 0 restarts at `15:58:33Z`; target image and runtime
+digest matched. Its PVC remained Bound with UID
+`6dd012fb-4986-4a4b-9b49-daf25dfbc2bc`, mounted at `/data`. Internal and public
+Helper health returned HTTP 200 with version `0.2.33`; public HTML root had
+exactly two Helper markers and public JSON settings had zero. Main Sub2API
+remained Ready with 0 restarts; internal and public `/health` returned HTTP
+200. The Helper took 1m40.7s to pull and 1m53s from Pod creation to readiness;
+one readiness connection refusal occurred, the first Argo wait timed out, and
+a later wait passed. Existing environment variable names, `Recreate`, and
+routes were preserved.
+
+For rollback, follow the
+[upstream Helper recovery guidance](https://github.com/AaronYang0628/sub2api-helper/blob/526d1ae8b827b80880fbb217276bb76cf0e80ee2/docs/deployment.md#升级与回滚):
+cancel scheduled campaigns and end active campaigns, verify group multipliers
+are restored, check that no subscription exchange orders are `needs_review`,
+then back up current `/data`. Never start the prior
+`ghcr.io/aaronyang0628/sub2api-helper:sha-0334fbc95d1ef828c028defbaf96c0744f93a1e3`
+image against new monthly claim ledger states (`unclaimed`, `expired`, or
+`forfeited`): its `_run_rewards()` can treat them as ready and double-pay.
+Disable monthly rewards or restore the matching pre-upgrade database and key
+only after checking actual downstream balance history. Preserve the PVC; an
+image revert alone is not a complete data rollback.
+
 ### Admin MCP
 
 The Ops Agent Pod runs a local MCP server `sub2api-admin` against the
