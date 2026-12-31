@@ -2118,6 +2118,62 @@ Disable monthly rewards or restore the matching pre-upgrade database and key
 only after checking actual downstream balance history. Preserve the PVC; an
 image revert alone is not a complete data rollback.
 
+#### Verified Helper deployment: 2026-12-31 (source 8b54fad)
+
+Helper source commit `8b54fadf24e519895f9e63dc244af5d12b935c4a`, version
+`0.2.33`, passed CI test/build run `52915564212` and aligned release publish
+run `52917004895`. Image
+`ghcr.io/aaronyang0628/sub2api-helper:sha-8b54fadf24e519895f9e63dc244af5d12b935c4a`
+has OCI index digest
+`sha256:0109f02781b184b5a9fee8db118ba43c9ecf9dd7f56ac1ca59cd972ab7e3d53d`
+and Linux amd64 manifest
+`sha256:b5781a4a03461642a3128e0ba1eb026d74bcae468e0afa416e782cff6d55f69c`.
+Compared with source `526d1ae8b827b80880fbb217276bb76cf0e80ee2`, changes add
+opt-in per-account fingerprint checks, batch monthly-reward statistics, and
+subscription exchange fixes, and add mail-history deletion. No SQL or SQLite
+schema migration was added. Fingerprint checks default off; legacy cross-model
+fingerprint jobs may pause for reselection. The user explicitly accepted that
+currently enabled subscription-exchange offers may become available to active
+users.
+
+The protected pre-upgrade backup
+`/home/aaron/Ops/backups/sub2api-helper/preupgrade-20261231T073446Z` had
+directory mode `700` and files mode `600`. `helper-data.tar` was 16,046,080
+bytes (SHA-256
+`5576d91a76da51fe420e3888f2c14c7d3bdb556b6d5676e22d0f2f25b9f5715c`);
+`helper.db.snapshot` was 11,169,792 bytes (SHA-256
+`068944e0c6aa754734e3e8c4b6f4288ad4e3c30f1455aca693f0551c72d79fd9`);
+`SHA256SUMS` was 301 bytes. Listing and checksum validation and SQLite
+`quick_check` and `integrity_check` passed. The archive contains the raw
+database/WAL/SHM, matching key, and cache; no key material or hash is recorded.
+
+Preflight at `07:32:04Z` found no active gallery jobs, runs, or rounds, no
+campaign rows, and no transition or boundary within 15 minutes. GitOps commit
+`366674ec70bb60767eef0b0ac8adaeaee3ca9974` changed only the Helper image
+field. Parent `ops-docs` was `Synced/Healthy` at the full commit by `07:41:56Z`;
+child `sub2api` was `Synced/Healthy` on chart `0.1.39` by `07:41:00Z`.
+
+The Helper Pod was created at `07:41:00Z`, became Ready 1/1 with 0 restarts,
+and its runtime index and amd64 manifest matched the target. PVC
+`application/sub2api-helper-data` remained Bound with UID
+`6dd012fb-4986-4a4b-9b49-daf25dfbc2bc`, mounted at `/data`; environment names,
+`Recreate`, and routes were intact. Internal and public Helper health returned
+HTTP 200 with version `0.2.33`. Public HTML root returned HTTP 200 with exactly
+two Helper markers, and JSON settings returned HTTP 200 with none. Main Sub2API
+internal and public health returned HTTP 200; its Pod was unchanged since
+`05:54:18Z`, Ready with 0 restarts. No post-upgrade aggregate status was run.
+No SMTP rebind, menu sync, or Sub2API, Nginx, or other service modification
+was performed.
+
+For deployment rollback, revert GitOps commit
+`366674ec70bb60767eef0b0ac8adaeaee3ca9974` to restore the prior image and
+preserve the PVC. Before rolling back fingerprint behavior, stop fingerprint
+checks, wait for in-flight requests, and reconcile any isolated accounts; the
+prior image does not understand fingerprint isolation and could reopen account
+scheduling. If data restoration is necessary, use the pre-upgrade backup and
+matching key. The enabled subscription-exchange offers were exposed to active
+users as explicitly accepted; individual offer details are not recorded.
+
 ### Admin MCP
 
 The Ops Agent Pod runs a local MCP server `sub2api-admin` against the
