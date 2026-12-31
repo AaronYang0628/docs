@@ -18,3 +18,10 @@ spec:
                 name: sub2api-helper
                 port:
                   number: 8080
+          - path: /_embed
+            pathType: Prefix
+            backend:
+              service:
+                name: sub2api-web
+                port:
+                  number: 80

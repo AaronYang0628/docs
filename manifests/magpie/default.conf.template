@@ -3,17 +3,30 @@ map $http_upgrade $connection_upgrade {
   '' close;
 }
 
-map $http_origin $magpie_origin_allowed {
+map $http_referer $magpie_token_referer {
   default 0;
-  '' 1;
-  'https://magpie.72602.space' 1;
+  ~^https://token\.72602\.space/?$ 1;
 }
 
-map $http_sec_fetch_site $magpie_fetch_site_allowed {
+map "$request_method:$http_sec_fetch_dest:$http_sec_fetch_mode:$magpie_token_referer" $magpie_token_iframe_navigation {
   default 0;
-  '' 1;
-  same-origin 1;
-  none 1;
+  "GET:iframe:navigate:1" 1;
+}
+
+map "$http_origin:$magpie_token_iframe_navigation" $magpie_origin_allowed {
+  default 0;
+  ":0" 1;
+  ":1" 1;
+  "https://magpie.72602.space:0" 1;
+  "https://token.72602.space:1" 1;
+}
+
+map "$http_sec_fetch_site:$magpie_token_iframe_navigation" $magpie_fetch_site_allowed {
+  default 0;
+  ":0" 1;
+  "same-origin:0" 1;
+  "none:0" 1;
+  "same-site:1" 1;
 }
 
 map "$magpie_origin_allowed:$magpie_fetch_site_allowed" $magpie_same_origin {
@@ -29,6 +42,8 @@ server {
   client_max_body_size 100m;
 
   location / {
+    access_log off;
+
     if ($magpie_same_origin = 0) {
       return 403;
     }

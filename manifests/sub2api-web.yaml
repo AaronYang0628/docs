@@ -111,6 +111,36 @@ data:
             proxy_pass $helper_origin$request_uri;
         }
 
+        location = /_embed/magpie {
+            access_log off;
+            default_type text/html;
+            add_header Cache-Control "no-store" always;
+            add_header Content-Security-Policy "default-src 'none'; style-src 'unsafe-inline'; frame-src https://magpie.72602.space; frame-ancestors 'self'; base-uri 'none'; form-action 'none'" always;
+            add_header Referrer-Policy origin always;
+            add_header X-Content-Type-Options nosniff always;
+            add_header X-Frame-Options SAMEORIGIN always;
+            return 200 '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Magpie</title></head><body style="margin:0"><iframe title="Magpie" src="https://magpie.72602.space/" referrerpolicy="origin" style="position:fixed;inset:0;width:100%;height:100%;border:0"></iframe></body></html>';
+        }
+
+        location = /_embed/rillmesh {
+            access_log off;
+            default_type text/html;
+            add_header Cache-Control "no-store" always;
+            add_header Content-Security-Policy "default-src 'none'; style-src 'unsafe-inline'; frame-src https://rillmesh.72602.space; frame-ancestors 'self'; base-uri 'none'; form-action 'none'" always;
+            add_header Referrer-Policy origin always;
+            add_header X-Content-Type-Options nosniff always;
+            add_header X-Frame-Options SAMEORIGIN always;
+            return 200 '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>RillMesh</title></head><body style="margin:0"><iframe title="RillMesh" src="https://rillmesh.72602.space/" referrerpolicy="origin" style="position:fixed;inset:0;width:100%;height:100%;border:0"></iframe></body></html>';
+        }
+
+        location = /_embed {
+            return 404;
+        }
+
+        location ^~ /_embed/ {
+            return 404;
+        }
+
         location / {
             root /var/empty/helper-ingress-no-files;
             try_files /__helper_dispatch_no_file__ $helper_document_target;
@@ -152,6 +182,8 @@ spec:
     metadata:
       labels:
         app.kubernetes.io/name: sub2api-web
+      annotations:
+        checksum/sub2api-web-config: "488b91626a6377674a389b41a1771550be46796175983e84bc3d6b1da17fa7ff"
     spec:
       automountServiceAccountToken: false
       securityContext:
