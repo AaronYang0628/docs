@@ -2174,6 +2174,56 @@ scheduling. If data restoration is necessary, use the pre-upgrade backup and
 matching key. The enabled subscription-exchange offers were exposed to active
 users as explicitly accepted; individual offer details are not recorded.
 
+#### Verified Helper deployment: 2026-12-31 (source e41d4f7)
+
+Helper source commit `e41d4f7a8cd0579af136c99e9a351c1c231cf354`, version
+`0.2.33`, passed CI test/build run `52960887168` (1,506 Python tests) and
+aligned release publish run `52962620191`. Image
+`ghcr.io/aaronyang0628/sub2api-helper:sha-e41d4f7a8cd0579af136c99e9a351c1c231cf354`
+has OCI index digest
+`sha256:f3282001c9bda34199a546e2c15822ac70fe6125081c20f71292983c2d3a94dd`
+and Linux amd64 manifest
+`sha256:ee36a71b2fd2936ee38b51e09d21db75ede354c8083b2c780208ee9ce8a95322`.
+This source centralizes fingerprint scheduling and persists new-isolation
+alerts with per-admin delivery tracking. It does not send notifications for
+historical isolations, and no SQL or SQLite schema migration ran. Delivery of
+new-isolation mail still depends on the existing SMTP configuration and
+`users.read`; neither was changed or verified during this deployment.
+
+The protected pre-upgrade backup is
+`/home/aaron/Ops/backups/sub2api-helper/20261231T124800Z`; its directory is
+mode `700`, and the archive and checksum file are mode `600`. The archive
+contains the SQLite online snapshot, source-side WAL/SHM copies, matching key,
+and cache. Archive integrity and checksum validation passed; the extracted
+snapshot passed SQLite `quick_check` and `integrity_check`.
+
+Preflight at `12:30:19Z` found no running gallery jobs, no running or
+unfinished gallery runs or rounds, no benchmark runs, and no campaign rows.
+GitOps commit
+`aae2affeaa37af7a099b3b5b3d69631c8aa0dc93` changed only the Helper image
+field. Parent `ops-docs` synced at `12:58:16Z`; child `sub2api` remained
+`Synced/Healthy` on chart `0.1.39`. The Helper Pod was created at `12:56:52Z`,
+started at `12:58:31Z`, and is Ready 1/1 with zero restarts. Its runtime OCI
+index digest matches the target. The main Sub2API Pod remained
+`sub2api-6d9d65dfdb-ttv4z`, Ready with zero restarts; application version
+`0.2.34` and chart `0.1.39` were unchanged.
+
+The Helper Deployment remains `Recreate`; its environment variable names and
+`/data` mount are unchanged. PVC `application/sub2api-helper-data` remains
+Bound with UID `6dd012fb-4986-4a4b-9b49-daf25dfbc2bc`. Internal and public
+Helper health returned HTTP 200, `ok`, version `0.2.33`; internal and public
+Sub2API health returned HTTP 200. Public HTML root returned two Helper markers,
+and JSON root returned none. `/_helper` routes to `sub2api-helper:8080`; API
+and health routes remain on `sub2api:8080`, with `/` served by
+`sub2api-web:80`.
+
+For deployment rollback, revert GitOps commit
+`aae2affeaa37af7a099b3b5b3d69631c8aa0dc93` and preserve the PVC. Before
+rolling back fingerprint behavior, stop fingerprint checks, wait for
+in-flight requests, and reconcile isolated accounts; the prior image does not
+understand the new isolation markers and could reopen account scheduling. Use
+the pre-upgrade backup and matching key only if data restoration is required.
+
 ### Admin MCP
 
 The Ops Agent Pod runs a local MCP server `sub2api-admin` against the
