@@ -22,12 +22,58 @@ kubectl -n application get pods,svc,ingress,pvc
 kubectl -n application get certificate,certificaterequest,order,challenge
 ```
 
-The expected values are OCI chart `0.1.38`, application `0.2.33`, image
-`ghcr.io/wei-shaw/sub2api@sha256:6df01dfa185746d03080e301502e8ee25839fc4d06a2c01c115e052a4c3f1d7d`
+The expected values are OCI chart `0.1.39`, application `0.2.34`, image
+`ghcr.io/wei-shaw/sub2api@sha256:70f4b78c30e96d9adc1bc6f327a7a75a199cd62148345ead45fd9d7699f636e4`
 (Linux amd64),
 namespace `application`, and host
 `token.72602.space`. The application PVC is `10Gi`; the Redis PVC is `8Gi`
 with AOF enabled. Both use `local-path` and `RWO`.
+
+### Verified upgrade: 2026-12-31 (chart 0.1.39 / application 0.2.34)
+
+Upstream stable `v0.2.34` was released on 2026-12-31
+([official release](https://github.com/Wei-Shaw/sub2api/releases/tag/v0.2.34)).
+Release behavior includes improved unavailable-account classification,
+OpenAI WebSocket scheduling and failover with invalid-prompt security evidence,
+protocol compatibility, Gemini image billing deduplication, and alert-silence
+fixes. A model denied by a channel pricing restriction now returns HTTP 404
+`model_not_found` instead of HTTP 503.
+
+Mirror PR #30 merged as `3b1e634c36177f3f5edbce278d08a19587d6645d`. Chart
+`0.1.39` / app `0.2.34` has OCI digest
+`sha256:203d533dfd3c35aae00cc9531ee772d4e5d7a972963bcdc13488d5536a71bd9f`
+and package SHA-256
+`e4586d71ce7c8357ae9a922cc20efda0e462c4f45b393d16bc3dfbc628e9c9a5`.
+Update PR Chart CI and Mirror CI succeeded; merged main Chart CI and Mirror CI,
+GHCR Publish, and Pages succeeded. An independent anonymous OCI pull and public
+Helm index match. The Linux amd64 application image is
+`ghcr.io/wei-shaw/sub2api@sha256:70f4b78c30e96d9adc1bc6f327a7a75a199cd62148345ead45fd9d7699f636e4`.
+
+GitOps commit `50a984535d2e76aea5eca588c6f24a79eca1122c` changed only
+`manifests/sub2api-argocd.yaml`, updating `targetRevision` from `0.1.38` to
+`0.1.39`. Backup artifacts and validation are recorded in
+[Backup & Restore](../backup/). The parent `ops-docs` reconciled the deployment
+commit; child `sub2api` chart `0.1.39` was `Synced/Healthy`, operation
+`Succeeded`. Deployment was 1/1; the Pod was Ready with 0 restarts and its
+runtime image ID matched the target digest. Internal endpoint `10.42.0.51`
+returned HTTP 200 from `/health`. Redis StatefulSet was 1/1 Ready with two
+reported restarts.
+
+The Helper Deployment was 1/1 with a Ready Pod and 0 restarts; its PVC was
+Bound, and public `/_helper/healthz` returned HTTP 200. HTML root requested with
+`Accept: text/html` returned HTTP 200 with exactly two
+`data-sub2api-helper-native` markers; public settings requested with
+`Accept: application/json` returned HTTP 200 with none. Ingress routes `/` to
+`sub2api-web`, API/model paths to `sub2api`, and `/_helper` to
+`sub2api-helper`.
+
+Release `0.2.34` adds
+`backend/migrations/255_recreate_ops_alert_silences.sql`, which creates or
+recreates `ops_alert_silences` and its lookup index. Production execution was
+not confirmed.
+
+Deployment rollback is a new Git revert to chart `0.1.38`. Database recovery
+requires an isolated restore followed by a deliberate configuration switch.
 
 ### Verified upgrade: 2026-12-27 (chart 0.1.38 / application 0.2.33)
 
@@ -642,7 +688,7 @@ The current Helper image is
 `sha256:f774e82d98ec9a7606cb4516a2d1803aee9d33139ae5cf1f01c90f4166ec9aaa`;
 the Linux amd64 child manifest is
 `sha256:b58ed79dde05503e2176d1f21efa6351ec5c814c6ba66db4ca72f31cde776f9c`.
-The Sub2API chart and application are currently `0.1.38` and `0.2.33`.
+The Sub2API chart and application are currently `0.1.39` and `0.2.34`.
 
 The v0.2.33 release notes warn that authorized users can see complete existing
 and new ledger remarks when the cashbook is placed in the user-facing menu, and

@@ -7,8 +7,8 @@ description = "Sub2API pre-upgrade backup and recovery runbook"
 
 - Database: PostgreSQL (`database/postgresql-0`), DB/user `sub2api`
 - Git source: `manifests/sub2api-argocd.yaml`, owned by `argocd/ops-docs`
-- Current release: OCI chart `0.1.38`, application `0.2.33`
-- Application image: `ghcr.io/wei-shaw/sub2api@sha256:6df01dfa185746d03080e301502e8ee25839fc4d06a2c01c115e052a4c3f1d7d`
+- Current release: OCI chart `0.1.39`, application `0.2.34`
+- Application image: `ghcr.io/wei-shaw/sub2api@sha256:70f4b78c30e96d9adc1bc6f327a7a75a199cd62148345ead45fd9d7699f636e4`
 - Runtime data: `application/sub2api-data`, `10Gi`, `local-path`, `RWO`
 - Redis data: `8Gi`, `local-path`, `RWO`; AOF is enabled
 - Runtime Secrets: `application/sub2api-auth`,
@@ -889,6 +889,51 @@ sha256sum -c "$BACKUP_DIR/SHA256SUMS"
   no migration detail is asserted. Deployment rollback is a new Git revert to
   chart `0.1.36`. Migrations are forward-only; database recovery requires an
   isolated restore followed by a deliberate configuration switch.
+
+### Verified upgrade: 2026-12-31 (chart 0.1.39 / application 0.2.34)
+
+- Backup directory:
+  `/home/aaron/Ops/backups/sub2api/upgrade-20261231T054632Z` (directory mode
+  `700`; artifacts mode `600`). Scope was only the PostgreSQL `sub2api`
+  database and PVC mounted at `/app/data`. `sub2api.dump` was 178,279,484 bytes
+  (SHA-256
+  `8e137575b4570244de85c0433305e3236811090222d79f22b4ba44c9d1c405e4`);
+  Pod-local `pg_restore --list` returned 1,260 entries. `sub2api-data.tgz` was
+  171,568 bytes (SHA-256
+  `3713d1b92978500cf0d7d4d971b378a6c9fc152a78b1ac4b03fde9f7d8085519`); its
+  archive listing returned 10 entries. Checksums passed. The initial
+  `kubectl exec` transfer timed out; validation through a temporary Pod-local
+  copy passed, and that copy was removed.
+- Mirror PR #30 merged as `3b1e634c36177f3f5edbce278d08a19587d6645d`. Chart
+  `0.1.39` / app `0.2.34` OCI digest is
+  `sha256:203d533dfd3c35aae00cc9531ee772d4e5d7a972963bcdc13488d5536a71bd9f`;
+  package SHA-256 is
+  `e4586d71ce7c8357ae9a922cc20efda0e462c4f45b393d16bc3dfbc628e9c9a5`.
+  Update PR Chart CI and Mirror CI succeeded; merged main Chart CI, Mirror CI,
+  GHCR Publish, and Pages succeeded. An independent anonymous OCI pull and
+  public Helm index match.
+- GitOps commit `50a984535d2e76aea5eca588c6f24a79eca1122c` changed only
+  `targetRevision` from `0.1.38` to `0.1.39`. The Linux amd64 application image
+  is
+  `ghcr.io/wei-shaw/sub2api@sha256:70f4b78c30e96d9adc1bc6f327a7a75a199cd62148345ead45fd9d7699f636e4`.
+  The parent reconciled the deployment commit; child `sub2api` was
+  `Synced/Healthy`, operation `Succeeded`. Deployment was 1/1; Pod was Ready
+  with 0 restarts and its runtime image ID matched the target. Internal
+  `/health` returned HTTP 200 from endpoint `10.42.0.51`. Redis StatefulSet
+  was 1/1 Ready with two reported restarts.
+- Helper Deployment was 1/1 with a Ready Pod and 0 restarts, and its PVC was
+  Bound. Public `/_helper/healthz` returned HTTP 200. HTML root requested with
+  `Accept: text/html` returned HTTP 200 with exactly two
+  `data-sub2api-helper-native` markers; public settings with
+  `Accept: application/json` returned HTTP 200 with none. Routes remain `/` →
+  `sub2api-web`, API/model paths → `sub2api`, and `/_helper` →
+  `sub2api-helper`.
+- Release `0.2.34` adds
+  `backend/migrations/255_recreate_ops_alert_silences.sql`, which creates or
+  recreates `ops_alert_silences` and its lookup index. Production execution
+  was not confirmed. Deployment rollback is a new Git revert to chart `0.1.38`;
+  database recovery requires restoring into an isolated database and a
+  deliberate configuration switch.
 
 ### Restore PostgreSQL Safely
 
