@@ -2265,6 +2265,46 @@ policies or custom thresholds and wait for in-flight checks, since the old
 image applies fixed 95% behavior. Preserve the PVC. SMTP and `users.read` were
 unchanged; isolation alerts remain new-only, with no historical backfill.
 
+#### Verified Helper deployment: 2027-01-01 (source 15254d9)
+
+Helper source `15254d9b744ddf9439b8f298ff0d341f8274e8d6`, version `0.2.33`,
+passed CI run `53137671883` and release publish run `53138873421`. Image
+`ghcr.io/aaronyang0628/sub2api-helper:sha-15254d9b744ddf9439b8f298ff0d341f8274e8d6`
+has OCI index digest
+`sha256:acb118521601332fcd5762a96196c06561e2997ce07b608494f9e6940a6333b1`
+and Linux amd64 manifest
+`sha256:8b140138ef67d17c2c2457138c7b6ada02bfe0b7f373b1843c5193294575ed4d`.
+The source removes the Helper's extra per-IP throttles from authenticated
+fingerprint admin operations, reduces upstream reads, and improves handling of
+upstream HTTP 429 responses. Generic pre-auth protection remains, and only one
+fingerprint verification task can run at a time. No schema changes were made.
+
+The protected pre-upgrade backup is
+`/home/aaron/Ops/backups/sub2api-helper/20270101T134932Z` (directory mode
+`700`, files mode `600`). It contains a consistent SQLite snapshot, present
+WAL/SHM, matching `.key`, cache, and checksums. Archive listing, checksums,
+SQLite `quick_check`, and `integrity_check` passed; no key content or hash was
+recorded.
+
+GitOps commit `da265d1e117b94fe0fff4dd72051aac2dc1da86e` changed only the Helper
+image. Child `sub2api` sync completed at `14:25:16Z`; the Helper became Ready at
+`14:26:32Z`; parent `ops-docs` sync completed at `14:27:48Z`. Both Applications
+were `Synced/Healthy` on chart `0.1.39`. The Helper was Ready 1/1 with zero
+restarts and its runtime digest matched the target. The `Recreate` Deployment,
+environment variable names, routes, PVC UID
+`6dd012fb-4986-4a4b-9b49-daf25dfbc2bc`, and `/data` mount were unchanged.
+Internal and public Helper health returned HTTP 200 with version `0.2.33`.
+Internal and public main Sub2API health returned HTTP 200; its Pod UID, image,
+and restart count were unchanged. Public HTML root had two Helper markers and
+JSON settings had none.
+
+Preflight found one running gallery job, one running gallery run, one running
+gallery round, and zero benchmarks. After rollout, all running counts were
+zero; no individual job, run, or round outcome was checked, and campaign status
+was not established. No SMTP, permissions, or other services changed. To roll
+back, revert GitOps commit `da265d1e117b94fe0fff4dd72051aac2dc1da86e` and
+preserve the existing PVC. No schema migration requires recovery.
+
 ### Admin MCP
 
 The Ops Agent Pod runs a local MCP server `sub2api-admin` against the
