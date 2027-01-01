@@ -4,7 +4,7 @@ metadata:
   name: ops-docs-config
 data:
   REPO_URL: https://github.com/AaronYang0628/docs.git
-  PUBLISH_REVISION: 51ef13556f47928a2bdeb59d1bf3aa6faf62e6c7
+  PUBLISH_REVISION: 6eba6a6e382f6e2332cb7e1dbda80595a71d1435
   SITE_SOURCE_DIR: /src
   SITE_OUTPUT_DIR: /output
   SITE_BASE_URL: https://ops.docs.72602.space
