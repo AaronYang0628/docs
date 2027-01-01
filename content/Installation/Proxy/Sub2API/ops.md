@@ -2224,6 +2224,47 @@ in-flight requests, and reconcile isolated accounts; the prior image does not
 understand the new isolation markers and could reopen account scheduling. Use
 the pre-upgrade backup and matching key only if data restoration is required.
 
+#### Verified Helper deployment: 2027-01-01 (source 7e31b3f)
+
+Helper source `7e31b3f03b34144b8c57355dc12e82ca75ed7e5f`, version `0.2.33`,
+passed CI run `53069126528` and release publish run `53070649039`. Image
+`ghcr.io/aaronyang0628/sub2api-helper:sha-7e31b3f03b34144b8c57355dc12e82ca75ed7e5f`
+has OCI index digest
+`sha256:64e629b804df71d9641b1176ad70a8cfda982e20055cd04a65956df16c08b22a`
+and Linux amd64 manifest
+`sha256:9cef1442307ae2d4e9140b6cf189d611be97cdbb32dcda3662d3e4eaa74ad10f`.
+Since `e41d4f7`, source adds per-account fingerprint isolation policies and
+dedicated-key repair, waits for the compatibility block in the browser test,
+and shows heartbeat for enabled native scheduled tests. No SQL or schema
+changes were made.
+
+The protected pre-upgrade backup is
+`/home/aaron/Ops/backups/sub2api-helper/20270101T020400Z/sub2api-helper-backup.tar.gz`
+(directory mode `700`, files mode `600`). It contains a consistent SQLite
+snapshot, present WAL/SHM, matching key, cache, and checksums. Archive integrity
+and listing, payload and archive checksum validation, SQLite `quick_check`, and
+`integrity_check` passed. Preflight at `02:04Z` found one unfinished group
+campaign, zero running gallery jobs, and zero unfinished gallery rounds or runs.
+
+GitOps commit `8ec642ab0a6b723e24726472eabccc417106e56a`, pushed at
+`2027-01-01T10:08:34+08:00`, changed only the Helper image. Parent `ops-docs`
+sync completed at `02:10:59Z`; child `sub2api` sync completed at `02:10:31Z`.
+Both were `Synced/Healthy`; the chart remained `0.1.39`. At `02:14:08Z`, the
+Helper target tag and digest matched, its Pod was Ready 1/1 with zero restarts,
+and the `Recreate` Deployment retained the existing PVC mounted at `/data`.
+Environment variable names and routes were intact. Internal and public Helper
+health returned HTTP 200 with version `0.2.33`; main Sub2API internal and public
+health also returned HTTP 200, and its Pod UID, image, and restart count were
+unchanged. Public HTML root had two Helper markers; JSON root had none.
+
+Existing schedules retain the pessimistic 95% threshold and do not enable paid
+retests automatically; per-account policies can use an optimistic threshold.
+Consecutive exceptions are counted. Before reverting GitOps commit
+`8ec642ab0a6b723e24726472eabccc417106e56a` to `e41d4f7`, stop plans using new
+policies or custom thresholds and wait for in-flight checks, since the old
+image applies fixed 95% behavior. Preserve the PVC. SMTP and `users.read` were
+unchanged; isolation alerts remain new-only, with no historical backfill.
+
 ### Admin MCP
 
 The Ops Agent Pod runs a local MCP server `sub2api-admin` against the
